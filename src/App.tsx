@@ -4,6 +4,7 @@ import { AppStateProvider } from './context/AppStateContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { BookingsDrawer } from './components/BookingsDrawer';
+import { ChatDrawer } from './components/ChatDrawer';
 import { HomePage } from './pages/HomePage';
 import { TourDetailPage } from './pages/TourDetailPage';
 import { MatchPage } from './pages/MatchPage';
@@ -29,6 +30,7 @@ export function App() {
         <div className="flex min-h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
           <Navbar />
           <BookingsDrawer />
+          <ChatDrawer />
           <main className="flex-1">
             <Routes>
               <Route path="/" element={<HomePage />} />

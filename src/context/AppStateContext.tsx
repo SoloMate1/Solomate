@@ -3,6 +3,7 @@ import { INITIAL_MATCH_CARDS } from '../data/companions';
 import { INITIAL_REVIEWS } from '../data/reviews';
 import type {
   BookingItem,
+  ChatThread,
   ExpectationAnswers,
   MatchCardItem,
   ScheduleSlot,
@@ -19,6 +20,22 @@ interface AppStateContextValue {
   bookings: BookingItem[];
   bookingsDrawerOpen: boolean;
   setBookingsDrawerOpen: (open: boolean) => void;
+  chatThreads: ChatThread[];
+  activeChatId: string;
+  setActiveChatId: (id: string) => void;
+  chatDrawerOpen: boolean;
+  setChatDrawerOpen: (open: boolean) => void;
+  openChatWith: (target: {
+    id: string;
+    partnerName: string;
+    partnerAge?: number;
+    partnerGender?: 'Nam' | 'Nữ';
+    verified?: boolean;
+    avatar?: string;
+    tripTitle: string;
+    compatibility?: number;
+  }) => void;
+  sendChatMessage: (threadId: string, text: string) => void;
   sosLogs: string[];
   loginOrRegister: (data: {
     username: string;
@@ -122,7 +139,73 @@ const DEFAULT_SLOTS: ScheduleSlot[] = [
   },
 ];
 
-const STORAGE_KEY = 'solomate_state_v2';
+const DEFAULT_CHAT_THREADS: ChatThread[] = [
+  {
+    id: 'match-1',
+    partnerName: 'Ngọc Mai',
+    partnerAge: 22,
+    partnerGender: 'Nữ',
+    verified: true,
+    avatar: './assets/avatars/avatar-1.png',
+    tripTitle: 'Đà Lạt — Dạo rừng thông & cafe sách',
+    compatibility: 92,
+    unread: 1,
+    messages: [
+      {
+        id: 'msg-1',
+        sender: 'partner',
+        text: 'Chào bạn! Mình đang tìm 1-2 bạn cùng đi Đà Lạt cuối tuần, ở ghép phòng đôi tại Thông Reo Villa giảm 50% tiền phòng nhé.',
+        time: '09:15',
+      },
+      {
+        id: 'msg-2',
+        sender: 'partner',
+        text: 'Buổi chiều từ 14h đến 16h30 mình đặt khung giờ riêng tư đọc sách, tối mình ăn lẩu gà lá é chung nha.',
+        time: '09:16',
+      },
+    ],
+  },
+  {
+    id: 'match-2',
+    partnerName: 'Quốc Bảo',
+    partnerAge: 25,
+    partnerGender: 'Nam',
+    verified: true,
+    avatar: './assets/avatars/avatar-2.png',
+    tripTitle: 'Hà Giang 3N2Đ — Cung đường đá núi',
+    compatibility: 89,
+    unread: 1,
+    messages: [
+      {
+        id: 'msg-3',
+        sender: 'partner',
+        text: 'Nhóm mình hiện có 4 người đã xác thực CCCD, xuất phát xe Sao Việt tối thứ 6 từ Mỹ Đình. Bạn có muốn ghép cùng không?',
+        time: 'Hôm qua',
+      },
+    ],
+  },
+  {
+    id: 'tour-ta-xua',
+    partnerName: 'Nhóm Trekking Tà Xùa',
+    partnerAge: 23,
+    partnerGender: 'Nữ',
+    verified: true,
+    avatar: './assets/avatars/avatar-3.png',
+    tripTitle: 'Tà Xùa 2N1Đ — Săn mây Sơn La',
+    compatibility: 94,
+    unread: 0,
+    messages: [
+      {
+        id: 'msg-4',
+        sender: 'partner',
+        text: 'Chào mừng bạn đến nhóm Tà Xùa! Mọi người đã thống nhất chia đều tiền xe trung chuyển và ghép phòng đôi tại Mây Ngàn Homestay.',
+        time: 'Hôm qua',
+      },
+    ],
+  },
+];
+
+const STORAGE_KEY = 'solomate_state_v3';
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
@@ -205,6 +288,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return [];
   });
 
+  const [chatThreads, setChatThreads] = useState<ChatThread[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.chatThreads)) return parsed.chatThreads;
+      }
+    } catch {
+      // fallback
+    }
+    return DEFAULT_CHAT_THREADS;
+  });
+
+  const [activeChatId, setActiveChatId] = useState<string>(
+    DEFAULT_CHAT_THREADS[0].id,
+  );
+  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const [bookingsDrawerOpen, setBookingsDrawerOpen] = useState(false);
   const [sosLogs, setSosLogs] = useState<string[]>([]);
 
@@ -219,12 +319,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           scheduleSlots,
           reviews,
           bookings,
+          chatThreads,
         }),
       );
     } catch {
       // ignore storage quota errors
     }
-  }, [user, matchCards, connectedIds, scheduleSlots, reviews, bookings]);
+  }, [
+    user,
+    matchCards,
+    connectedIds,
+    scheduleSlots,
+    reviews,
+    bookings,
+    chatThreads,
+  ]);
 
   const loginOrRegister: AppStateContextValue['loginOrRegister'] = (data) => {
     setUser((prev) => ({
@@ -269,7 +378,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return {
       ok: true,
       message:
-        'Đã gửi lời mời kết nối! Hai bên có thể xem lịch trình chung và trao đổi trực tiếp.',
+        'Đã gửi lời mời kết nối! Bạn có thể bấm “Nhắn tin” để trao đổi lịch trình ngay.',
     };
   };
 
@@ -285,6 +394,93 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       expectations: user.expectations,
     };
     setMatchCards((prev) => [newItem, ...prev]);
+  };
+
+  const openChatWith: AppStateContextValue['openChatWith'] = (target) => {
+    setChatThreads((prev) => {
+      const exists = prev.find((t) => t.id === target.id);
+      if (exists) {
+        return prev.map((t) =>
+          t.id === target.id ? { ...t, unread: 0 } : t,
+        );
+      }
+      const created: ChatThread = {
+        id: target.id,
+        partnerName: target.partnerName,
+        partnerAge: target.partnerAge ?? 24,
+        partnerGender: target.partnerGender ?? 'Nữ',
+        verified: target.verified ?? true,
+        avatar: target.avatar ?? './assets/avatars/avatar-1.png',
+        tripTitle: target.tripTitle,
+        compatibility: target.compatibility ?? 90,
+        unread: 0,
+        messages: [
+          {
+            id: `msg-init-${Date.now()}`,
+            sender: 'partner',
+            text: `Xin chào! Mình là ${target.partnerName}, cùng trao đổi thêm về lịch trình “${target.tripTitle}” nhé.`,
+            time: 'Vừa xong',
+          },
+        ],
+      };
+      return [created, ...prev];
+    });
+    setActiveChatId(target.id);
+    setChatDrawerOpen(true);
+  };
+
+  const sendChatMessage = (threadId: string, text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const now = new Date().toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    setChatThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              unread: 0,
+              messages: [
+                ...t.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  sender: 'me',
+                  text: clean,
+                  time: now,
+                },
+              ],
+            }
+          : t,
+      ),
+    );
+
+    // Friendly automatic partner confirmation reply
+    setTimeout(() => {
+      setChatThreads((prev) =>
+        prev.map((t) => {
+          if (t.id !== threadId) return t;
+          const replyTime = new Date().toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          return {
+            ...t,
+            messages: [
+              ...t.messages,
+              {
+                id: `msg-reply-${Date.now()}`,
+                sender: 'partner',
+                text: `Ok bạn nhé! Mình đã nắm thông tin cho chuyến “${t.tripTitle}”. Khi chốt lịch trình chung và khung giờ riêng tư xong mình nhắn thêm nhé.`,
+                time: replyTime,
+              },
+            ],
+          };
+        }),
+      );
+    }, 550);
   };
 
   const toggleScheduleMode = (slotId: string) => {
@@ -313,12 +509,31 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const activatePremium = (days: number, useCoins: number) => {
+    const base = days * 50000;
+    const discount = useCoins * 1000;
+    const finalTotal = Math.max(0, base - discount);
     setUser((prev) => ({
       ...prev,
       premiumActive: true,
       premiumDays: days,
       coins: Math.max(0, prev.coins - useCoins),
     }));
+    setBookings((prev) => [
+      {
+        id: `bk-prem-${Date.now()}`,
+        bookingCode: `SM-SOS${Math.floor(100 + Math.random() * 900)}`,
+        category: 'Chuyến đi ghép',
+        title: `Gói Bảo hiểm SOS Premium (${days} ngày)`,
+        subtitle: 'Mở khóa nút SOS, Bản đồ an toàn & Xác nhận an toàn người thân',
+        partnerName: 'SoloMate Protection',
+        dateLabel: `Hiệu lực ${days} ngày`,
+        totalPrice: finalTotal,
+        discountApplied: discount,
+        status: 'Đã xác nhận',
+        createdAt: new Date().toLocaleDateString('vi-VN'),
+      },
+      ...prev,
+    ]);
   };
 
   const saveEmergencyContact = (contact: UserProfile['emergencyContact']) => {
@@ -399,6 +614,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         bookings,
         bookingsDrawerOpen,
         setBookingsDrawerOpen,
+        chatThreads,
+        activeChatId,
+        setActiveChatId,
+        chatDrawerOpen,
+        setChatDrawerOpen,
+        openChatWith,
+        sendChatMessage,
         sosLogs,
         loginOrRegister,
         updateProfile,

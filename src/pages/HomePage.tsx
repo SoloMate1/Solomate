@@ -132,19 +132,28 @@ export function HomePage() {
               Tìm bạn đồng hành cùng gu, cùng lịch trình — kết hợp đặt vé máy bay, tàu hỏa, xe khách và phòng ở ghép tiết kiệm 50% chi phí.
             </p>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs font-medium text-white/90">
-              <span className="inline-flex items-center gap-1.5">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 text-xs font-medium text-white/95">
+              <Link
+                to="/auth"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 transition-colors hover:bg-white/20"
+              >
                 <ShieldCheck className="h-4 w-4 text-[#9DC6BD]" />
                 Hồ sơ xác thực SĐT & CCCD
-              </span>
-              <span className="inline-flex items-center gap-1.5">
+              </Link>
+              <Link
+                to="/dat-ve?tab=hotel"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 transition-colors hover:bg-white/20"
+              >
                 <Wallet className="h-4 w-4 text-[#A7CCE6]" />
                 Chia sẻ tiền phòng giảm 50%
-              </span>
-              <span className="inline-flex items-center gap-1.5">
+              </Link>
+              <Link
+                to="/khan-cap"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 transition-colors hover:bg-white/20"
+              >
                 <BellRing className="h-4 w-4 text-[#F8B4B4]" />
-                Hỗ trợ khẩn cấp SOS 24/7
-              </span>
+                Hỗ trợ khẩn cấp SOS 24/7 (Premium)
+              </Link>
             </div>
           </div>
         </div>

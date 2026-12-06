@@ -122,17 +122,20 @@ export function ReviewPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--color-amber-100)] bg-[var(--color-amber-100)]/65 px-4 py-3">
+        <Link
+          to="/khan-cap"
+          className="flex items-center gap-3 rounded-2xl border border-[var(--color-amber-100)] bg-[var(--color-amber-100)]/65 px-4 py-3 transition-colors hover:bg-[var(--color-amber-100)]"
+        >
           <Coins className="h-5 w-5 text-[var(--color-amber-600)]" />
           <div className="text-xs">
             <p className="font-semibold text-[var(--color-ink-700)]">
-              Số dư xu hiện tại
+              Số dư xu hiện tại · Đổi ưu đãi Premium →
             </p>
             <p className="font-display text-lg font-extrabold text-[var(--color-amber-600)]">
               {user.coins} xu (giảm {formatCoins(user.coins)}đ gói Premium)
             </p>
           </div>
-        </div>
+        </Link>
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-12">

@@ -288,6 +288,26 @@ export interface BookingItem {
   createdAt: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  sender: 'me' | 'partner';
+  text: string;
+  time: string;
+}
+
+export interface ChatThread {
+  id: string;
+  partnerName: string;
+  partnerAge: number;
+  partnerGender: 'Nam' | 'Nữ';
+  verified: boolean;
+  avatar: string;
+  tripTitle: string;
+  compatibility: number;
+  unread: number;
+  messages: ChatMessage[];
+}
+
 export interface UserProfile {
   isLoggedIn: boolean;
   username: string;

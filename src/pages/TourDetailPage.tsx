@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   Users,
   XCircle,
+  MessageCircle,
+  ShieldAlert,
 } from 'lucide-react';
 import { FEATURED_TOURS } from '../data/tours';
 import { formatVND } from '../utils/compatibility';
@@ -17,7 +19,7 @@ import { useAppState } from '../context/AppStateContext';
 export function TourDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const tour = FEATURED_TOURS.find((t) => t.slug === slug);
-  const { user, addBooking, setBookingsDrawerOpen } = useAppState();
+  const { user, addBooking, setBookingsDrawerOpen, openChatWith } = useAppState();
   const [joinNotice, setJoinNotice] = useState<string | null>(null);
 
   if (!tour) {
@@ -207,6 +209,30 @@ export function TourDetailPage() {
               >
                 Gửi lời mời làm quen nhóm
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openChatWith({
+                    id: `tour-${tour.slug}`,
+                    partnerName: `Nhóm ${tour.title}`,
+                    verified: true,
+                    avatar: tour.members[0]?.avatar || './assets/avatars/avatar-1.png',
+                    tripTitle: tour.title,
+                    compatibility: tour.members[0]?.compatibility || 92,
+                  })
+                }
+                className="mt-2.5 inline-flex w-full items-center justify-center gap-2 rounded-full border border-[var(--color-jade-300)] bg-[var(--color-jade-100)]/70 px-4 py-2.5 font-display text-xs font-bold text-[var(--color-jade-900)] transition-colors hover:bg-[var(--color-jade-100)]"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Nhắn tin trao đổi với nhóm
+              </button>
+              <Link
+                to="/khan-cap"
+                className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--color-sos-600)]/30 bg-[var(--color-sos-100)]/60 px-3 py-2 text-xs font-semibold text-[var(--color-sos-700)] hover:bg-[var(--color-sos-100)]"
+              >
+                <ShieldAlert className="h-3.5 w-3.5" />
+                Bật gói Bảo vệ SOS Premium (50.000đ/ngày)
+              </Link>
               <Link
                 to="/dat-ve"
                 className="mt-2.5 block text-center text-xs font-semibold text-[var(--color-sky-800)] hover:underline"
@@ -269,6 +295,25 @@ export function TourDetailPage() {
                         <CompatibilityPill score={member.compatibility} />
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      aria-label={`Nhắn tin cho ${member.name}`}
+                      onClick={() =>
+                        openChatWith({
+                          id: member.id,
+                          partnerName: member.name,
+                          partnerAge: member.age,
+                          partnerGender: member.gender,
+                          verified: member.verified,
+                          avatar: member.avatar,
+                          tripTitle: tour.title,
+                          compatibility: member.compatibility,
+                        })
+                      }
+                      className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-white p-2 text-[var(--color-jade-700)] hover:bg-[var(--color-jade-100)]"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                    </button>
                   </div>
                 ))}
               </div>

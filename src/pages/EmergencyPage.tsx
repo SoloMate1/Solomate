@@ -34,6 +34,10 @@ export function EmergencyPage() {
   const [contactSaved, setContactSaved] = useState(false);
 
   const [selectedPlace, setSelectedPlace] = useState(SAFETY_PLACES[0]);
+  const [premiumNotice, setPremiumNotice] = useState<string | null>(null);
+  const [requirePremiumAlert, setRequirePremiumAlert] = useState<
+    'sos' | 'safe' | null
+  >(null);
 
   const baseCost = days * 50000;
   const maxDiscountCoins = Math.min(user.coins, Math.floor(baseCost / 1000));
@@ -42,6 +46,28 @@ export function EmergencyPage() {
 
   const handleActivate = () => {
     activatePremium(days, useCoins ? maxDiscountCoins : 0);
+    setRequirePremiumAlert(null);
+    setPremiumNotice(
+      `Đã kích hoạt gói Bảo vệ SOS Premium (${days} ngày) thành công! Nút SOS khẩn cấp và Xác nhận an toàn đã mở khóa.`,
+    );
+  };
+
+  const handleSosClick = () => {
+    if (!user.premiumActive) {
+      setRequirePremiumAlert('sos');
+      return;
+    }
+    setRequirePremiumAlert(null);
+    triggerSos();
+  };
+
+  const handleSafeArrivalClick = () => {
+    if (!user.premiumActive) {
+      setRequirePremiumAlert('safe');
+      return;
+    }
+    setRequirePremiumAlert(null);
+    sendSafeArrival();
   };
 
   const handleSaveContact = (e: React.FormEvent) => {
@@ -163,6 +189,13 @@ export function EmergencyPage() {
                   ? 'Gia hạn / Cập nhật gói Premium'
                   : 'Mở khóa toàn bộ tính năng SOS Premium'}
               </button>
+
+              {premiumNotice && (
+                <div className="flex items-start gap-2 rounded-xl border border-[var(--color-sage-300)] bg-[var(--color-sage-100)] p-3 text-xs font-semibold text-[var(--color-sage-700)]">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{premiumNotice}</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -230,9 +263,12 @@ export function EmergencyPage() {
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                disabled={!user.premiumActive}
-                onClick={triggerSos}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--color-sos-600)] px-4 py-3.5 font-display text-sm font-bold text-white shadow-sm transition-all hover:bg-[var(--color-sos-700)] disabled:cursor-not-allowed disabled:opacity-45"
+                onClick={handleSosClick}
+                className={`inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 font-display text-sm font-bold text-white shadow-sm transition-all ${
+                  user.premiumActive
+                    ? 'bg-[var(--color-sos-600)] hover:bg-[var(--color-sos-700)]'
+                    : 'bg-[var(--color-sos-600)]/75 hover:bg-[var(--color-sos-600)]'
+                }`}
               >
                 <ShieldAlert className="h-5 w-5" />
                 NÚT SOS KHẨN CẤP
@@ -240,14 +276,39 @@ export function EmergencyPage() {
 
               <button
                 type="button"
-                disabled={!user.premiumActive}
-                onClick={sendSafeArrival}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--color-sage-300)] bg-[var(--color-sage-100)] px-4 py-3.5 font-display text-sm font-bold text-[var(--color-sage-700)] transition-all hover:bg-[var(--color-sage-300)]/40 disabled:cursor-not-allowed disabled:opacity-45"
+                onClick={handleSafeArrivalClick}
+                className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-4 py-3.5 font-display text-sm font-bold transition-all ${
+                  user.premiumActive
+                    ? 'border-[var(--color-sage-300)] bg-[var(--color-sage-100)] text-[var(--color-sage-700)] hover:bg-[var(--color-sage-300)]/40'
+                    : 'border-[var(--color-sage-300)] bg-[var(--color-sage-100)]/60 text-[var(--color-sage-700)] hover:bg-[var(--color-sage-100)]'
+                }`}
               >
                 <CheckCircle2 className="h-5 w-5" />
                 Tôi đã đến nơi
               </button>
             </div>
+
+            {requirePremiumAlert && !user.premiumActive && (
+              <div className="mt-4 rounded-xl border border-[var(--color-sos-600)]/35 bg-[var(--color-sos-100)] p-3.5 text-xs text-[var(--color-sos-700)]">
+                <p className="font-semibold">
+                  Tính năng này thuộc gói Bảo vệ SOS Premium ({formatVND(finalCost)} cho {days} ngày).
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleActivate();
+                    if (requirePremiumAlert === 'sos') {
+                      triggerSos();
+                    } else {
+                      sendSafeArrival();
+                    }
+                  }}
+                  className="btn-primary mt-2.5 px-4 py-2 text-xs"
+                >
+                  Kích hoạt gói Premium & Gửi ngay
+                </button>
+              </div>
+            )}
 
             {sosLogs.length > 0 && (
               <div className="mt-4 space-y-2 rounded-xl bg-[var(--color-cream-100)] p-3.5 text-xs">

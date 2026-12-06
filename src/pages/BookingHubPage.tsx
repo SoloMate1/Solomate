@@ -15,6 +15,7 @@ import {
   ArrowRight,
   SlidersHorizontal,
   Star,
+  MessageCircle,
 } from 'lucide-react';
 import {
   PARTNER_ATTRACTIONS,
@@ -64,7 +65,7 @@ export function BookingHubPage() {
   const [useCoinsMap, setUseCoinsMap] = useState<Record<string, boolean>>({});
   const [bookedToast, setBookedToast] = useState<string | null>(null);
 
-  const { user, addBooking, setBookingsDrawerOpen } = useAppState();
+  const { user, addBooking, setBookingsDrawerOpen, openChatWith } = useAppState();
   const q = searchText.trim().toLowerCase();
 
   const filteredTickets = useMemo(() => {
@@ -517,10 +518,29 @@ export function BookingHubPage() {
                             </div>
                           </div>
 
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-jade-100)] px-3 py-1 text-xs font-semibold text-[var(--color-jade-900)]">
-                            <Users className="h-3.5 w-3.5 text-[var(--color-jade-700)]" />
-                            {ticket.sharedTransferNote}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-jade-100)] px-3 py-1 text-xs font-semibold text-[var(--color-jade-900)]">
+                              <Users className="h-3.5 w-3.5 text-[var(--color-jade-700)]" />
+                              {ticket.sharedTransferNote}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openChatWith({
+                                  id: `ticket-${ticket.id}`,
+                                  partnerName: `Nhóm ${ticket.to}`,
+                                  verified: true,
+                                  avatar: './assets/avatars/avatar-2.png',
+                                  tripTitle: `${ticket.partnerName} · ${ticket.from} → ${ticket.to}`,
+                                  compatibility: 91,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--color-sky-300)] bg-[var(--color-sky-100)]/60 px-3 py-1 text-xs font-bold text-[var(--color-sky-800)] hover:bg-[var(--color-sky-100)]"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              Chat ghép chuyến
+                            </button>
+                          </div>
                         </div>
 
                         <div className="flex flex-col justify-between border-t border-[var(--border-subtle)] pt-4 md:col-span-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
@@ -798,10 +818,29 @@ export function BookingHubPage() {
                             </div>
                           </div>
 
-                          <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-jade-700)]">
-                            <Users className="h-4 w-4" />
-                            Đang có {hotel.verifiedCompanionsLooking} thành viên đã xác thực muốn ghép phòng
-                          </p>
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-jade-700)]">
+                              <Users className="h-4 w-4" />
+                              Đang có {hotel.verifiedCompanionsLooking} thành viên đã xác thực muốn ghép phòng
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openChatWith({
+                                  id: `hotel-${hotel.id}`,
+                                  partnerName: `Nhóm ở ghép ${hotel.destination}`,
+                                  verified: true,
+                                  avatar: './assets/avatars/avatar-1.png',
+                                  tripTitle: hotel.name,
+                                  compatibility: 93,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--color-jade-300)] bg-[var(--color-jade-100)]/70 px-3 py-1 text-xs font-bold text-[var(--color-jade-900)] hover:bg-[var(--color-jade-100)]"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              Chat ghép phòng
+                            </button>
+                          </div>
                         </div>
 
                         <div className="flex flex-col justify-between border-t border-[var(--border-subtle)] bg-[#F8FAFB] p-5 md:col-span-3 md:border-l md:border-t-0">

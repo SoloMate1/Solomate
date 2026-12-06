@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Trash2,
   ArrowRightLeft,
+  MessageCircle,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import type { ExpectationAnswers, TravelStyle } from '../types';
@@ -47,6 +48,7 @@ export function MatchPage() {
     toggleScheduleMode,
     addScheduleSlot,
     removeScheduleSlot,
+    openChatWith,
   } = useAppState();
 
   const [activeTab, setActiveTab] = useState<'cards' | 'schedule'>('cards');
@@ -604,27 +606,49 @@ export function MatchPage() {
                         <span className="text-xs font-medium text-[var(--color-sky-800)]">
                           {card.splitNote}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setFeedbackBanner(toggleConnect(card.id))}
-                          className={
-                            isConnected
-                              ? 'inline-flex items-center gap-1.5 rounded-full border border-[var(--color-sage-300)] bg-[var(--color-sage-100)] px-4 py-2 text-xs font-bold text-[var(--color-sage-700)]'
-                              : 'btn-primary px-4 py-2 text-xs'
-                          }
-                        >
-                          {isConnected ? (
-                            <>
-                              <CheckCircle2 className="h-4 w-4" />
-                              Đã gửi lời kết nối
-                            </>
-                          ) : (
-                            <>
-                              <Send className="h-3.5 w-3.5" />
-                              Gửi lời kết nối
-                            </>
-                          )}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openChatWith({
+                                id: card.id,
+                                partnerName: card.authorName,
+                                partnerAge: card.age,
+                                partnerGender: card.gender,
+                                verified: card.verified,
+                                avatar: card.avatar,
+                                tripTitle: `${card.destination} — ${card.activityTitle}`,
+                                compatibility: card.compatibility,
+                              })
+                            }
+                            className="btn-secondary px-3.5 py-2 text-xs"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Nhắn tin
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setFeedbackBanner(toggleConnect(card.id))}
+                            className={
+                              isConnected
+                                ? 'inline-flex items-center gap-1.5 rounded-full border border-[var(--color-sage-300)] bg-[var(--color-sage-100)] px-4 py-2 text-xs font-bold text-[var(--color-sage-700)]'
+                                : 'btn-primary px-4 py-2 text-xs'
+                            }
+                          >
+                            {isConnected ? (
+                              <>
+                                <CheckCircle2 className="h-4 w-4" />
+                                Đã gửi lời kết nối
+                              </>
+                            ) : (
+                              <>
+                                <Send className="h-3.5 w-3.5" />
+                                Gửi lời kết nối
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );
