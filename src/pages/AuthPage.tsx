@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import {
-  ShieldCheck,
   Smartphone,
   CreditCard,
   CheckCircle2,
   Lock,
   LogOut,
+  QrCode,
+  ScanFace,
+  RotateCcw,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
-import type { ExpectationAnswers, TravelStyle } from '../types';
+import type { EkycMethod, ExpectationAnswers, TravelStyle } from '../types';
 import {
   BUDGET_LABELS,
   CHAT_LABELS,
@@ -16,6 +18,10 @@ import {
   SCHEDULE_LABELS,
 } from '../utils/compatibility';
 import { VerifiedBadge } from '../components/Badges';
+import {
+  EkycVerificationModal,
+  type EkycCompletionPayload,
+} from '../components/EkycVerificationModal';
 
 const TRAVEL_STYLES: TravelStyle[] = [
   'Trekking săn mây',
@@ -46,11 +52,13 @@ export function AuthPage() {
 
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [otpVerified, setOtpVerified] = useState(user.phoneOtpVerified);
-
-  const [cccdNumber, setCccdNumber] = useState('');
-  const [cccdVerified, setCccdVerified] = useState(user.cccdVerified);
+  const [ekycModalOpen, setEkycModalOpen] = useState(false);
+  const [ekycInitialTab, setEkycInitialTab] =
+    useState<EkycMethod>('vneid-demo');
   const [message, setMessage] = useState<string | null>(null);
+
+  const otpVerified = user.phoneOtpVerified;
+  const cccdVerified = user.cccdVerified;
 
   const handleSendOtp = () => {
     if (!phone.trim()) {
@@ -63,23 +71,52 @@ export function AuthPage() {
 
   const handleVerifyOtp = () => {
     if (otpCode.trim().length >= 4) {
-      setOtpVerified(true);
+      updateProfile({ phoneOtpVerified: true });
       setMessage('Xác thực số điện thoại thành công!');
     } else {
       setMessage('Vui lòng nhập đầy đủ mã OTP đã nhận.');
     }
   };
 
-  const handleVerifyCccd = () => {
-    if (cccdNumber.trim().length < 9) {
-      setMessage('Vui lòng nhập số căn cước công dân hợp lệ để hoàn tất xác thực.');
-      return;
+  const handleOpenEkyc = (method: EkycMethod) => {
+    setEkycInitialTab(method);
+    setEkycModalOpen(true);
+  };
+
+  const handleCompleteEkyc = (payload: EkycCompletionPayload) => {
+    updateProfile({
+      isLoggedIn: true,
+      cccdVerified: true,
+      phoneOtpVerified: true,
+      ekycMethod: payload.method,
+      ekycMaskedId: payload.maskedId,
+      ekycVerifiedAt: payload.verifiedAt,
+      ...(payload.syncProfile
+        ? {
+            username: payload.syncProfile.username,
+            age: payload.syncProfile.age,
+            gender: payload.syncProfile.gender,
+          }
+        : {}),
+    });
+    if (payload.syncProfile) {
+      setUsername(payload.syncProfile.username);
     }
-    setCccdVerified(true);
-    updateProfile({ cccdVerified: true, phoneOtpVerified: true });
     setMessage(
-      'Xác thực danh tính thành công! Hồ sơ của bạn đã được gắn nhãn “Đã xác thực”.',
+      payload.method === 'vneid-demo'
+        ? 'Đã hoàn tất mô phỏng xác thực qua VNeID! Tài khoản của bạn đã được gắn nhãn “Đã xác thực”.'
+        : 'Đã hoàn tất mô phỏng quét CCCD & khuôn mặt! Tài khoản của bạn đã được gắn nhãn “Đã xác thực”.',
     );
+  };
+
+  const handleResetEkycDemo = () => {
+    updateProfile({
+      cccdVerified: false,
+      ekycMethod: undefined,
+      ekycMaskedId: undefined,
+      ekycVerifiedAt: undefined,
+    });
+    setMessage('Đã đặt lại trạng thái xác thực CCCD/VNeID để bạn thử lại.');
   };
 
   const handleRegisterSubmit = (e: React.FormEvent) => {
@@ -356,46 +393,83 @@ export function AuthPage() {
             )}
           </div>
 
-          {/* 2-Layer CCCD Verification Module */}
+          {/* 2-Layer CCCD & VNeID Verification Module (Demo Simulation) */}
           <div className="rounded-2xl border border-[var(--color-jade-300)] bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-[var(--color-jade-700)]" />
                 <h2 className="font-display text-base font-bold text-[var(--color-ink-900)]">
-                  Xác thực danh tính an toàn
+                  Xác thực danh tính (VNeID / CCCD)
                 </h2>
               </div>
               <VerifiedBadge verified={cccdVerified && otpVerified} />
             </div>
 
             <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-700)]">
-              Mỗi số điện thoại và căn cước công dân chỉ gắn với một tài khoản duy nhất. Thông tin cá nhân được bảo mật tuyệt đối, không hiển thị công khai; hồ sơ chỉ hiện nhãn “Đã xác thực”.
+              Trải nghiệm quy trình định danh điện tử <strong>VNeID (mô phỏng)</strong> hoặc <strong>quét CCCD gắn chip &amp; khuôn mặt</strong> ngay trên trình duyệt. Dữ liệu chỉ chạy cục bộ phục vụ demo, thông tin cá nhân không hiển thị công khai.
             </p>
 
-            <div className="mt-4 flex gap-2">
-              <input
-                type="text"
-                value={cccdNumber}
-                onChange={(e) => setCccdNumber(e.target.value)}
-                placeholder="Nhập 12 số CCCD"
-                className="flex-1 rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 text-sm"
-              />
+            {cccdVerified && (
+              <div className="mt-4 rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)]/60 p-3.5 text-xs text-[var(--color-jade-900)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">
+                    {user.ekycMethod === 'vneid-demo'
+                      ? 'Đã liên kết qua VNeID Mức 2 (Mô phỏng)'
+                      : 'Đã đối chiếu CCCD gắn chip & Liveness (Mô phỏng)'}
+                  </span>
+                  {user.ekycMaskedId && (
+                    <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--color-ink-900)]">
+                      {user.ekycMaskedId}
+                    </span>
+                  )}
+                </div>
+                {user.ekycVerifiedAt && (
+                  <p className="mt-1 text-[11px] text-[var(--color-ink-700)]">
+                    Cập nhật lúc: {user.ekycVerifiedAt}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={handleVerifyCccd}
-                className="btn-primary shrink-0 px-4 py-2 text-xs"
+                onClick={() => handleOpenEkyc('vneid-demo')}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B91C1C] px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#991B1B]"
               >
-                <ShieldCheck className="h-4 w-4" /> Xác thực CCCD
+                <QrCode className="h-4 w-4 shrink-0" />
+                <span>Xác thực qua VNeID (Demo)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenEkyc('cccd-nfc-demo')}
+                className="btn-primary px-4 py-2.5 text-xs"
+              >
+                <ScanFace className="h-4 w-4 shrink-0" />
+                <span>Quét CCCD &amp; Khuôn mặt</span>
               </button>
             </div>
 
-            <div className="mt-3 flex items-center gap-4 text-[11px] text-[var(--color-ink-500)]">
-              <span className="inline-flex items-center gap-1">
-                <Smartphone className="h-3.5 w-3.5" /> SĐT OTP: {otpVerified ? 'Đã xác thực' : 'Chưa xong'}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Lock className="h-3.5 w-3.5" /> Giấy tờ: {cccdVerified ? 'Đã xác thực' : 'Chưa xác thực'}
-              </span>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-ink-500)]">
+              <div className="flex items-center gap-4">
+                <span className="inline-flex items-center gap-1">
+                  <Smartphone className="h-3.5 w-3.5" /> SĐT OTP:{' '}
+                  {otpVerified ? 'Đã xác thực' : 'Chưa xong'}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Lock className="h-3.5 w-3.5" /> Giấy tờ:{' '}
+                  {cccdVerified ? 'Đã xác thực' : 'Chưa xác thực'}
+                </span>
+              </div>
+              {cccdVerified && (
+                <button
+                  type="button"
+                  onClick={handleResetEkycDemo}
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--color-sky-800)] hover:underline"
+                >
+                  <RotateCcw className="h-3 w-3" /> Thử lại Demo
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -585,6 +659,14 @@ export function AuthPage() {
           </div>
         </div>
       </div>
+
+      <EkycVerificationModal
+        open={ekycModalOpen}
+        initialTab={ekycInitialTab}
+        currentUsername={user.username}
+        onClose={() => setEkycModalOpen(false)}
+        onComplete={handleCompleteEkyc}
+      />
     </div>
   );
 }

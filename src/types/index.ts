@@ -308,6 +308,8 @@ export interface ChatThread {
   messages: ChatMessage[];
 }
 
+export type EkycMethod = 'vneid-demo' | 'cccd-nfc-demo';
+
 export interface UserProfile {
   isLoggedIn: boolean;
   username: string;
@@ -315,6 +317,9 @@ export interface UserProfile {
   email: string;
   cccdVerified: boolean;
   phoneOtpVerified: boolean;
+  ekycMethod?: EkycMethod;
+  ekycMaskedId?: string;
+  ekycVerifiedAt?: string;
   age: number;
   gender: 'Nam' | 'Nữ';
   avatar: string;
