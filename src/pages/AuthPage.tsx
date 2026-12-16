@@ -154,8 +154,94 @@ export function AuthPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* Left: Auth + 2-Layer Verification */}
+        {/* Left: 2-Layer Verification + Auth */}
         <div className="space-y-6 lg:col-span-6">
+          {/* 2-Layer CCCD & VNeID Verification Module */}
+          <div className="rounded-2xl border border-[var(--color-jade-300)] bg-white p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CreditCard className="h-5 w-5 text-[var(--color-jade-700)]" />
+                <h2 className="font-display text-base font-bold text-[var(--color-ink-900)]">
+                  Xác thực danh tính (VNeID / CCCD)
+                </h2>
+              </div>
+              <VerifiedBadge verified={cccdVerified && otpVerified} />
+            </div>
+
+            <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-700)]">
+              Mỗi số điện thoại và căn cước công dân chỉ gắn với một tài khoản duy nhất. Bạn có thể liên kết nhanh qua cổng <strong>VNeID</strong> hoặc quét <strong>CCCD gắn chip &amp; khuôn mặt</strong>; thông tin cá nhân được bảo mật tuyệt đối, hồ sơ chỉ hiện nhãn “Đã xác thực”.
+            </p>
+
+            {cccdVerified && (
+              <div className="mt-4 rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)]/60 p-3.5 text-xs text-[var(--color-jade-900)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">
+                    {user.ekycMethod === 'vneid-demo'
+                      ? 'Đã liên kết qua VNeID (Định danh mức 2)'
+                      : 'Đã đối chiếu CCCD gắn chip & Liveness'}
+                  </span>
+                  {user.ekycMaskedId && (
+                    <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--color-ink-900)]">
+                      {user.ekycMaskedId}
+                    </span>
+                  )}
+                </div>
+                {user.ekycVerifiedAt && (
+                  <p className="mt-1 text-[11px] text-[var(--color-ink-700)]">
+                    Cập nhật lúc: {user.ekycVerifiedAt}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => handleOpenEkyc('vneid-demo')}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B91C1C] px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#991B1B]"
+              >
+                <QrCode className="h-4 w-4 shrink-0" />
+                <span>Xác thực qua VNeID</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenEkyc('cccd-nfc-demo')}
+                className="btn-primary px-4 py-2.5 text-xs"
+              >
+                <ScanFace className="h-4 w-4 shrink-0" />
+                <span>Quét CCCD &amp; Khuôn mặt</span>
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-ink-500)]">
+              <div className="flex items-center gap-4">
+                <span className="inline-flex items-center gap-1">
+                  <Smartphone className="h-3.5 w-3.5" /> SĐT OTP:{' '}
+                  {otpVerified ? 'Đã xác thực' : 'Chưa xong'}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Lock className="h-3.5 w-3.5" /> Giấy tờ:{' '}
+                  {cccdVerified ? 'Đã xác thực' : 'Chưa xác thực'}
+                </span>
+              </div>
+              {cccdVerified && (
+                <button
+                  type="button"
+                  onClick={handleResetEkyc}
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--color-sky-800)] hover:underline"
+                >
+                  <RotateCcw className="h-3 w-3" /> Xác thực lại
+                </button>
+              )}
+            </div>
+          </div>
+
+          {message && (
+            <div className="rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)] p-3 text-xs font-medium text-[var(--color-jade-900)]">
+              {message}
+            </div>
+          )}
+
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-[var(--shadow-soft)] sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-4">
               <div className="flex gap-2">
@@ -385,92 +471,6 @@ export function AuthPage() {
                 </button>
               </div>
             )}
-
-            {message && (
-              <div className="mt-4 rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)] p-3 text-xs font-medium text-[var(--color-jade-900)]">
-                {message}
-              </div>
-            )}
-          </div>
-
-          {/* 2-Layer CCCD & VNeID Verification Module */}
-          <div className="rounded-2xl border border-[var(--color-jade-300)] bg-white p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CreditCard className="h-5 w-5 text-[var(--color-jade-700)]" />
-                <h2 className="font-display text-base font-bold text-[var(--color-ink-900)]">
-                  Xác thực danh tính (VNeID / CCCD)
-                </h2>
-              </div>
-              <VerifiedBadge verified={cccdVerified && otpVerified} />
-            </div>
-
-            <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-700)]">
-              Mỗi số điện thoại và căn cước công dân chỉ gắn với một tài khoản duy nhất. Bạn có thể liên kết nhanh qua cổng <strong>VNeID</strong> hoặc quét <strong>CCCD gắn chip &amp; khuôn mặt</strong>; thông tin cá nhân được bảo mật tuyệt đối, hồ sơ chỉ hiện nhãn “Đã xác thực”.
-            </p>
-
-            {cccdVerified && (
-              <div className="mt-4 rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)]/60 p-3.5 text-xs text-[var(--color-jade-900)]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold">
-                    {user.ekycMethod === 'vneid-demo'
-                      ? 'Đã liên kết qua VNeID (Định danh mức 2)'
-                      : 'Đã đối chiếu CCCD gắn chip & Liveness'}
-                  </span>
-                  {user.ekycMaskedId && (
-                    <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--color-ink-900)]">
-                      {user.ekycMaskedId}
-                    </span>
-                  )}
-                </div>
-                {user.ekycVerifiedAt && (
-                  <p className="mt-1 text-[11px] text-[var(--color-ink-700)]">
-                    Cập nhật lúc: {user.ekycVerifiedAt}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => handleOpenEkyc('vneid-demo')}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B91C1C] px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#991B1B]"
-              >
-                <QrCode className="h-4 w-4 shrink-0" />
-                <span>Xác thực qua VNeID</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleOpenEkyc('cccd-nfc-demo')}
-                className="btn-primary px-4 py-2.5 text-xs"
-              >
-                <ScanFace className="h-4 w-4 shrink-0" />
-                <span>Quét CCCD &amp; Khuôn mặt</span>
-              </button>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--color-ink-500)]">
-              <div className="flex items-center gap-4">
-                <span className="inline-flex items-center gap-1">
-                  <Smartphone className="h-3.5 w-3.5" /> SĐT OTP:{' '}
-                  {otpVerified ? 'Đã xác thực' : 'Chưa xong'}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Lock className="h-3.5 w-3.5" /> Giấy tờ:{' '}
-                  {cccdVerified ? 'Đã xác thực' : 'Chưa xác thực'}
-                </span>
-              </div>
-              {cccdVerified && (
-                <button
-                  type="button"
-                  onClick={handleResetEkyc}
-                  className="inline-flex items-center gap-1 font-semibold text-[var(--color-sky-800)] hover:underline"
-                >
-                  <RotateCcw className="h-3 w-3" /> Xác thực lại
-                </button>
-              )}
-            </div>
           </div>
         </div>
 
