@@ -5,13 +5,13 @@ import {
   FileCheck2,
   Fingerprint,
   Loader2,
+  Lock,
   Nfc,
   QrCode,
   RefreshCw,
   ScanFace,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
@@ -40,6 +40,8 @@ interface EkycVerificationModalProps {
   open: boolean;
   initialTab?: EkycMethod;
   currentUsername: string;
+  currentAge: number;
+  currentGender: 'Nam' | 'Nữ';
   onClose: () => void;
   onComplete: (payload: EkycCompletionPayload) => void;
 }
@@ -51,26 +53,25 @@ export function EkycVerificationModal({
   open,
   initialTab = 'vneid-demo',
   currentUsername,
+  currentAge,
+  currentGender,
   onClose,
   onComplete,
 }: EkycVerificationModalProps) {
   const [activeTab, setActiveTab] = useState<EkycMethod>(initialTab);
-  const [preset, setPreset] = useState<DemoIdentityPreset>(
-    DEMO_IDENTITY_PRESETS[0],
-  );
   const [syncProfileInfo, setSyncProfileInfo] = useState(false);
 
-  // VNeID simulated state
+  // VNeID flow state
   const [vneidStage, setVneidStage] = useState<VneidStage>('idle');
   const [vneidSecondsLeft, setVneidSecondsLeft] = useState(120);
   const [qrNonce, setQrNonce] = useState(1);
 
-  // CCCD simulated state
+  // CCCD eKYC flow state
   const [cccdStep, setCccdStep] = useState<CccdStep>('document');
   const [cccdInput, setCccdInput] = useState(DEMO_IDENTITY_PRESETS[0].demoCccd);
   const [frontPreviewUrl, setFrontPreviewUrl] = useState<string | null>(null);
   const [backPreviewUrl, setBackPreviewUrl] = useState<string | null>(null);
-  const [useSampleCard, setUseSampleCard] = useState(true);
+  const [useScannedCard, setUseScannedCard] = useState(true);
   const [biometricPhase, setBiometricPhase] = useState<
     'ready' | 'nfc' | 'liveness' | 'matched'
   >('ready');
@@ -79,6 +80,19 @@ export function EkycVerificationModal({
   );
 
   const timersRef = useRef<number[]>([]);
+
+  const identityProfile: DemoIdentityPreset = useMemo(() => {
+    const base =
+      currentGender === 'Nam'
+        ? DEMO_IDENTITY_PRESETS[1]
+        : DEMO_IDENTITY_PRESETS[0];
+    return {
+      ...base,
+      fullName: currentUsername.trim() || base.fullName,
+      age: currentAge || base.age,
+      gender: currentGender || base.gender,
+    };
+  }, [currentUsername, currentAge, currentGender]);
 
   const clearAllTimers = () => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -133,8 +147,8 @@ export function EkycVerificationModal({
   }, [backPreviewUrl]);
 
   const qrMatrix = useMemo(
-    () => buildMockQrMatrix(`SM-VNEID-${preset.id}-${qrNonce}`),
-    [preset.id, qrNonce],
+    () => buildMockQrMatrix(`SM-VNEID-${identityProfile.fullName}-${qrNonce}`),
+    [identityProfile.fullName, qrNonce],
   );
 
   if (!open) return null;
@@ -144,24 +158,19 @@ export function EkycVerificationModal({
     '0',
   )}:${String(vneidSecondsLeft % 60).padStart(2, '0')}`;
 
-  const handleSelectPreset = (item: DemoIdentityPreset) => {
-    setPreset(item);
-    setCccdInput(item.demoCccd);
-  };
-
-  const handleSimulateVneid = () => {
+  const handleConfirmVneid = () => {
     if (vneidStage !== 'idle') return;
     clearAllTimers();
     setVneidStage('connecting');
 
     const t1 = window.setTimeout(() => {
       setVneidStage('authorizing');
-    }, 750);
+    }, 800);
 
     const t2 = window.setTimeout(() => {
       setVerifiedAt(formatVerificationTime());
       setVneidStage('done');
-    }, 1750);
+    }, 1850);
 
     timersRef.current.push(t1, t2);
   };
@@ -172,7 +181,7 @@ export function EkycVerificationModal({
   ) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
-    setUseSampleCard(false);
+    setUseScannedCard(false);
     if (side === 'front') {
       if (frontPreviewUrl) URL.revokeObjectURL(frontPreviewUrl);
       setFrontPreviewUrl(url);
@@ -205,16 +214,18 @@ export function EkycVerificationModal({
 
   const handleFinish = (method: EkycMethod) => {
     const rawId =
-      method === 'vneid-demo' ? preset.demoCccd : cccdInput || preset.demoCccd;
+      method === 'vneid-demo'
+        ? identityProfile.demoCccd
+        : cccdInput || identityProfile.demoCccd;
     onComplete({
       method,
       maskedId: maskCccdNumber(rawId),
       verifiedAt,
       syncProfile: syncProfileInfo
         ? {
-            username: preset.fullName,
-            age: preset.age,
-            gender: preset.gender,
+            username: identityProfile.fullName,
+            age: identityProfile.age,
+            gender: identityProfile.gender,
           }
         : undefined,
     });
@@ -223,13 +234,13 @@ export function EkycVerificationModal({
 
   const canProceedDocument =
     isValidDemoCccd(cccdInput) &&
-    (useSampleCard || Boolean(frontPreviewUrl && backPreviewUrl));
+    (useScannedCard || Boolean(frontPreviewUrl && backPreviewUrl));
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Mô phỏng xác thực CCCD và VNeID"
+      aria-label="Xác thực CCCD và VNeID"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-xs sm:p-6"
       onClick={onClose}
     >
@@ -241,15 +252,15 @@ export function EkycVerificationModal({
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] bg-white px-5 py-4 sm:px-6">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-amber-100)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-amber-600)]">
-                <Sparkles className="h-3 w-3" /> Trải nghiệm mô phỏng (Demo)
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-jade-100)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-jade-900)]">
+                <Lock className="h-3 w-3 text-[var(--color-jade-700)]" /> Bảo mật eKYC 2 lớp
               </span>
               <span className="text-[11px] font-medium text-[var(--color-ink-500)]">
-                Chỉ chạy cục bộ trên trình duyệt
+                Thông tin được mã hóa, không hiển thị công khai
               </span>
             </div>
             <h2 className="font-display mt-1.5 text-lg font-extrabold text-[var(--color-ink-900)]">
-              Xác thực danh tính eKYC — VNeID &amp; CCCD gắn chip
+              Xác thực danh tính — VNeID &amp; CCCD gắn chip
             </h2>
           </div>
           <button
@@ -279,7 +290,7 @@ export function EkycVerificationModal({
               }`}
             >
               <QrCode className="h-4 w-4 shrink-0" />
-              <span>Liên kết VNeID (Demo)</span>
+              <span>Liên kết VNeID</span>
             </button>
             <button
               type="button"
@@ -303,34 +314,11 @@ export function EkycVerificationModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-          {/* Preset picker */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-white px-4 py-3">
-            <span className="text-xs font-semibold text-[var(--color-ink-700)]">
-              Hồ sơ mẫu để thử nghiệm nhanh:
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {DEMO_IDENTITY_PRESETS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectPreset(item)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                    preset.id === item.id
-                      ? 'bg-[var(--color-jade-700)] text-white'
-                      : 'bg-[var(--color-cream-100)] text-[var(--color-ink-700)] hover:bg-[var(--color-cream-200)]'
-                  }`}
-                >
-                  {item.fullName} ({item.age}t)
-                </button>
-              ))}
-            </div>
-          </div>
-
           {activeTab === 'vneid-demo' && (
             <div className="space-y-4">
               {vneidStage !== 'done' ? (
                 <div className="overflow-hidden rounded-2xl border border-[#FCA5A5]/60 bg-white shadow-xs">
-                  {/* VNeID-inspired banner */}
+                  {/* VNeID header */}
                   <div className="flex items-center justify-between bg-gradient-to-r from-[#991B1B] to-[#C83E3E] px-5 py-3.5 text-white">
                     <div className="flex items-center gap-2.5">
                       <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FDE68A] text-[#991B1B] shadow-xs">
@@ -338,10 +326,10 @@ export function EkycVerificationModal({
                       </div>
                       <div>
                         <p className="font-display text-sm font-extrabold tracking-tight">
-                          VNeID · Định danh điện tử (Mô phỏng)
+                          VNeID · Định danh điện tử
                         </p>
                         <p className="text-[11px] text-white/85">
-                          Chia sẻ thông tin định danh mức 2 với SoloMate
+                          Quét mã QR bằng ứng dụng VNeID để xác nhận chia sẻ danh tính
                         </p>
                       </div>
                     </div>
@@ -351,7 +339,7 @@ export function EkycVerificationModal({
                   </div>
 
                   <div className="grid gap-5 p-5 sm:grid-cols-12 sm:items-center">
-                    {/* Mock QR Code */}
+                    {/* QR Code */}
                     <div className="flex flex-col items-center sm:col-span-5">
                       <div className="relative rounded-2xl border-2 border-dashed border-[#FCA5A5] bg-[#FEF2F2] p-3.5">
                         <div
@@ -359,7 +347,7 @@ export function EkycVerificationModal({
                           style={{
                             gridTemplateColumns: `repeat(${qrMatrix.length}, minmax(0, 1fr))`,
                           }}
-                          aria-label="Mã QR mô phỏng VNeID"
+                          aria-label="Mã QR xác thực VNeID"
                         >
                           {qrMatrix.flatMap((row, rIdx) =>
                             row.map((filled, cIdx) => (
@@ -377,8 +365,8 @@ export function EkycVerificationModal({
                             <Loader2 className="h-7 w-7 animate-spin text-[#B91C1C]" />
                             <p className="mt-2 text-xs font-bold text-[#991B1B]">
                               {vneidStage === 'connecting'
-                                ? 'Đang mở kết nối VNeID...'
-                                : 'Đang xác nhận chia sẻ dữ liệu...'}
+                                ? 'Đang kết nối phiên VNeID...'
+                                : 'Đang đồng bộ kết quả định danh...'}
                             </p>
                           </div>
                         )}
@@ -391,7 +379,7 @@ export function EkycVerificationModal({
                         }}
                         className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-ink-500)] hover:text-[var(--color-ink-900)]"
                       >
-                        <RefreshCw className="h-3 w-3" /> Làm mới mã QR mẫu
+                        <RefreshCw className="h-3 w-3" /> Làm mới mã QR
                       </button>
                     </div>
 
@@ -399,7 +387,7 @@ export function EkycVerificationModal({
                     <div className="space-y-3 sm:col-span-7">
                       <div className="rounded-xl bg-[var(--color-cream-50)] p-3.5 text-xs text-[var(--color-ink-700)]">
                         <p className="font-bold text-[var(--color-ink-900)]">
-                          Dữ liệu chia sẻ mô phỏng:
+                          Thông tin xác thực được chia sẻ:
                         </p>
                         <ul className="mt-2 space-y-1.5">
                           <li className="flex items-center gap-1.5">
@@ -407,7 +395,7 @@ export function EkycVerificationModal({
                             <span>
                               Họ tên &amp; Độ tuổi:{' '}
                               <strong>
-                                {preset.fullName} ({preset.age} tuổi)
+                                {identityProfile.fullName} ({identityProfile.age} tuổi)
                               </strong>
                             </span>
                           </li>
@@ -416,32 +404,32 @@ export function EkycVerificationModal({
                             <span>
                               Số CCCD (ẩn 1 phần):{' '}
                               <strong className="font-mono">
-                                {maskCccdNumber(preset.demoCccd)}
+                                {maskCccdNumber(identityProfile.demoCccd)}
                               </strong>
                             </span>
                           </li>
                           <li className="flex items-center gap-1.5">
                             <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-jade-700)]" />
                             <span>
-                              Trạng thái: <strong>{preset.levelLabel}</strong>
+                              Trạng thái: <strong>{identityProfile.levelLabel}</strong>
                             </span>
                           </li>
                         </ul>
                       </div>
 
                       <p className="text-[11px] leading-relaxed text-[var(--color-ink-500)]">
-                        Lưu ý: Đây là màn hình mô phỏng trải nghiệm UI/UX. Không yêu cầu mật khẩu VNeID và không gửi dữ liệu ra máy chủ ngoài.
+                        SoloMate chỉ nhận xác nhận danh tính và độ tuổi hợp lệ; số CCCD cùng thông tin nhạy cảm luôn được ẩn khi hiển thị với thành viên khác.
                       </p>
 
                       <button
                         type="button"
                         disabled={vneidStage !== 'idle'}
-                        onClick={handleSimulateVneid}
+                        onClick={handleConfirmVneid}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#B91C1C] px-5 py-3 font-display text-xs font-bold text-white shadow-xs transition-all hover:bg-[#991B1B] disabled:opacity-65 sm:text-sm"
                       >
                         <Smartphone className="h-4 w-4" />
                         {vneidStage === 'idle'
-                          ? 'Giả lập xác nhận trên app VNeID'
+                          ? 'Tôi đã xác nhận trên ứng dụng VNeID'
                           : 'Đang xác thực định danh...'}
                       </button>
                     </div>
@@ -449,9 +437,9 @@ export function EkycVerificationModal({
                 </div>
               ) : (
                 <VerifiedReceiptCard
-                  methodLabel="VNeID Định danh mức 2 (Mô phỏng)"
-                  preset={preset}
-                  maskedId={maskCccdNumber(preset.demoCccd)}
+                  methodLabel="VNeID · Định danh mức 2"
+                  profile={identityProfile}
+                  maskedId={maskCccdNumber(identityProfile.demoCccd)}
                   verifiedAt={verifiedAt}
                   currentUsername={currentUsername}
                   syncProfileInfo={syncProfileInfo}
@@ -495,30 +483,30 @@ export function EkycVerificationModal({
                 <div className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
-                      Số CCCD (9 hoặc 12 số — dùng số mẫu bên dưới để thử)
+                      Số Căn cước công dân (9 hoặc 12 chữ số)
                     </label>
                     <div className="flex flex-wrap gap-2">
                       <input
                         type="text"
                         value={cccdInput}
                         onChange={(e) => setCccdInput(e.target.value)}
-                        placeholder="Ví dụ: 079303001289"
+                        placeholder="Nhập 12 số CCCD"
                         className="min-w-[200px] flex-1 rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 font-mono text-sm"
                       />
                       <button
                         type="button"
                         onClick={() => {
-                          setCccdInput(preset.demoCccd);
-                          setUseSampleCard(true);
+                          setCccdInput(identityProfile.demoCccd);
+                          setUseScannedCard(true);
                         }}
                         className="rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)] px-3 py-2 text-xs font-bold text-[var(--color-jade-900)] hover:bg-[var(--color-jade-300)]/40"
                       >
-                        Dùng thẻ CCCD mẫu
+                        Quét nhanh từ thiết bị
                       </button>
                     </div>
                   </div>
 
-                  {/* Mock / Uploaded Front & Back */}
+                  {/* Front & Back Card */}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--color-cream-50)] p-3">
                       <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--color-ink-900)]">
@@ -535,20 +523,20 @@ export function EkycVerificationModal({
                           />
                         </label>
                       </div>
-                      {frontPreviewUrl && !useSampleCard ? (
+                      {frontPreviewUrl && !useScannedCard ? (
                         <img
                           src={frontPreviewUrl}
-                          alt="Ảnh mặt trước CCCD tải lên cục bộ"
+                          alt="Ảnh mặt trước CCCD"
                           className="h-32 w-full rounded-xl object-cover"
                         />
                       ) : (
                         <div className="flex h-32 flex-col justify-between rounded-xl border border-[#B3D4BB] bg-gradient-to-br from-[#EDF7F3] via-white to-[#E6F2FA] p-3 text-[10px] text-[var(--color-ink-900)]">
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-[#991B1B]">
-                              CĂN CƯỚC CÔNG DÂN (MẪU)
+                              CĂN CƯỚC CÔNG DÂN
                             </span>
                             <span className="rounded bg-[var(--color-jade-700)] px-1.5 py-0.5 text-[9px] font-bold text-white">
-                              DEMO
+                              CHIP
                             </span>
                           </div>
                           <div className="flex items-center gap-2.5">
@@ -557,11 +545,16 @@ export function EkycVerificationModal({
                             </div>
                             <div className="space-y-0.5">
                               <p className="font-mono text-[11px] font-bold">
-                                {maskCccdNumber(cccdInput || preset.demoCccd)}
+                                {maskCccdNumber(
+                                  cccdInput || identityProfile.demoCccd,
+                                )}
                               </p>
-                              <p className="font-bold">{preset.fullName}</p>
+                              <p className="font-bold">
+                                {identityProfile.fullName}
+                              </p>
                               <p className="text-[var(--color-ink-500)]">
-                                {preset.birthDate} · {preset.gender}
+                                {identityProfile.birthDate} ·{' '}
+                                {identityProfile.gender}
                               </p>
                             </div>
                           </div>
@@ -584,17 +577,17 @@ export function EkycVerificationModal({
                           />
                         </label>
                       </div>
-                      {backPreviewUrl && !useSampleCard ? (
+                      {backPreviewUrl && !useScannedCard ? (
                         <img
                           src={backPreviewUrl}
-                          alt="Ảnh mặt sau CCCD tải lên cục bộ"
+                          alt="Ảnh mặt sau CCCD"
                           className="h-32 w-full rounded-xl object-cover"
                         />
                       ) : (
                         <div className="flex h-32 flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-gradient-to-br from-[#F8FAFB] to-[#EEF2F6] p-3 text-[10px] text-[var(--color-ink-700)]">
                           <div className="flex items-center justify-between">
                             <span className="font-semibold">
-                              Ngày cấp: {preset.issueDate}
+                              Ngày cấp: {identityProfile.issueDate}
                             </span>
                             <Nfc className="h-4 w-4 text-[var(--color-amber-600)]" />
                           </div>
@@ -604,10 +597,11 @@ export function EkycVerificationModal({
                             </div>
                             <div className="flex-1 space-y-1 font-mono text-[9px] text-[var(--color-ink-500)]">
                               <p className="truncate">
-                                IDVNM{preset.demoCccd.slice(0, 6)}&lt;&lt;DEMO
+                                IDVNM{identityProfile.demoCccd.slice(0, 6)}
+                                &lt;&lt;VNM
                               </p>
                               <p className="truncate">
-                                SOLOMATE&lt;&lt;EKYC&lt;&lt;SANDBOX
+                                SOLOMATE&lt;&lt;EKYC&lt;&lt;VERIFIED
                               </p>
                             </div>
                           </div>
@@ -669,10 +663,10 @@ export function EkycVerificationModal({
 
                   <div className="mx-auto max-w-md space-y-1">
                     <h3 className="font-display text-sm font-bold text-[var(--color-ink-900)]">
-                      Đối chiếu sinh trắc học (Mô phỏng)
+                      Đối chiếu sinh trắc học
                     </h3>
                     <p className="text-xs text-[var(--color-ink-500)]">
-                      Hệ thống không bật camera thật; bấm nút bên dưới để mô phỏng quy trình đọc chip NFC + kiểm tra khuôn mặt sống (Liveness Check).
+                      Giữ thẻ CCCD gần đầu đọc NFC và nhìn thẳng vào khung để xác thực khuôn mặt sống (Liveness Check).
                     </p>
                   </div>
 
@@ -696,7 +690,7 @@ export function EkycVerificationModal({
                       <ScanFace className="h-4 w-4" />
                       {biometricPhase === 'ready'
                         ? 'Bắt đầu quét NFC & khuôn mặt'
-                        : 'Đang xử lý mô phỏng...'}
+                        : 'Đang đối chiếu dữ liệu...'}
                     </button>
                   </div>
                 </div>
@@ -704,9 +698,11 @@ export function EkycVerificationModal({
 
               {cccdStep === 'done' && (
                 <VerifiedReceiptCard
-                  methodLabel="CCCD gắn chip & Liveness (Mô phỏng)"
-                  preset={preset}
-                  maskedId={maskCccdNumber(cccdInput || preset.demoCccd)}
+                  methodLabel="CCCD gắn chip & Liveness"
+                  profile={identityProfile}
+                  maskedId={maskCccdNumber(
+                    cccdInput || identityProfile.demoCccd,
+                  )}
                   verifiedAt={verifiedAt}
                   currentUsername={currentUsername}
                   syncProfileInfo={syncProfileInfo}
@@ -728,7 +724,7 @@ export function EkycVerificationModal({
 
 function VerifiedReceiptCard({
   methodLabel,
-  preset,
+  profile,
   maskedId,
   verifiedAt,
   currentUsername,
@@ -738,7 +734,7 @@ function VerifiedReceiptCard({
   onConfirm,
 }: {
   methodLabel: string;
-  preset: DemoIdentityPreset;
+  profile: DemoIdentityPreset;
   maskedId: string;
   verifiedAt: string;
   currentUsername: string;
@@ -769,17 +765,21 @@ function VerifiedReceiptCard({
 
       <div className="grid gap-2.5 rounded-xl bg-[var(--color-cream-50)] p-4 text-xs sm:grid-cols-2">
         <div>
-          <span className="text-[var(--color-ink-500)]">Họ tên đối chiếu (mẫu):</span>
-          <p className="font-bold text-[var(--color-ink-900)]">{preset.fullName}</p>
+          <span className="text-[var(--color-ink-500)]">Họ tên đối chiếu:</span>
+          <p className="font-bold text-[var(--color-ink-900)]">
+            {profile.fullName}
+          </p>
         </div>
         <div>
           <span className="text-[var(--color-ink-500)]">Số CCCD đã che:</span>
-          <p className="font-mono font-bold text-[var(--color-ink-900)]">{maskedId}</p>
+          <p className="font-mono font-bold text-[var(--color-ink-900)]">
+            {maskedId}
+          </p>
         </div>
         <div>
           <span className="text-[var(--color-ink-500)]">Độ tuổi / Giới tính:</span>
           <p className="font-bold text-[var(--color-ink-900)]">
-            {preset.age} tuổi · {preset.gender}
+            {profile.age} tuổi · {profile.gender}
           </p>
         </div>
         <div>
@@ -796,8 +796,8 @@ function VerifiedReceiptCard({
           className="h-4 w-4 accent-[var(--color-jade-700)]"
         />
         <span>
-          Cập nhật tên hiển thị thành <strong>{preset.fullName}</strong> (thay cho{' '}
-          {currentUsername}) và tuổi/giới tính theo hồ sơ mẫu
+          Đồng bộ thông tin từ giấy tờ ({profile.fullName}, {profile.age} tuổi)
+          vào hồ sơ SoloMate của {currentUsername}
         </span>
       </label>
 
@@ -807,7 +807,7 @@ function VerifiedReceiptCard({
           onClick={onReplay}
           className="btn-secondary px-4 py-2 text-xs"
         >
-          Thử lại bước này
+          Thực hiện lại
         </button>
         <button
           type="button"

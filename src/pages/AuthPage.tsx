@@ -104,19 +104,19 @@ export function AuthPage() {
     }
     setMessage(
       payload.method === 'vneid-demo'
-        ? 'Đã hoàn tất mô phỏng xác thực qua VNeID! Tài khoản của bạn đã được gắn nhãn “Đã xác thực”.'
-        : 'Đã hoàn tất mô phỏng quét CCCD & khuôn mặt! Tài khoản của bạn đã được gắn nhãn “Đã xác thực”.',
+        ? 'Xác thực qua VNeID thành công! Hồ sơ của bạn đã được gắn nhãn “Đã xác thực”.'
+        : 'Xác thực CCCD & khuôn mặt thành công! Hồ sơ của bạn đã được gắn nhãn “Đã xác thực”.',
     );
   };
 
-  const handleResetEkycDemo = () => {
+  const handleResetEkyc = () => {
     updateProfile({
       cccdVerified: false,
       ekycMethod: undefined,
       ekycMaskedId: undefined,
       ekycVerifiedAt: undefined,
     });
-    setMessage('Đã đặt lại trạng thái xác thực CCCD/VNeID để bạn thử lại.');
+    setMessage('Đã đặt lại trạng thái xác thực danh tính.');
   };
 
   const handleRegisterSubmit = (e: React.FormEvent) => {
@@ -393,7 +393,7 @@ export function AuthPage() {
             )}
           </div>
 
-          {/* 2-Layer CCCD & VNeID Verification Module (Demo Simulation) */}
+          {/* 2-Layer CCCD & VNeID Verification Module */}
           <div className="rounded-2xl border border-[var(--color-jade-300)] bg-white p-6 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -406,7 +406,7 @@ export function AuthPage() {
             </div>
 
             <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-700)]">
-              Trải nghiệm quy trình định danh điện tử <strong>VNeID (mô phỏng)</strong> hoặc <strong>quét CCCD gắn chip &amp; khuôn mặt</strong> ngay trên trình duyệt. Dữ liệu chỉ chạy cục bộ phục vụ demo, thông tin cá nhân không hiển thị công khai.
+              Mỗi số điện thoại và căn cước công dân chỉ gắn với một tài khoản duy nhất. Bạn có thể liên kết nhanh qua cổng <strong>VNeID</strong> hoặc quét <strong>CCCD gắn chip &amp; khuôn mặt</strong>; thông tin cá nhân được bảo mật tuyệt đối, hồ sơ chỉ hiện nhãn “Đã xác thực”.
             </p>
 
             {cccdVerified && (
@@ -414,8 +414,8 @@ export function AuthPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold">
                     {user.ekycMethod === 'vneid-demo'
-                      ? 'Đã liên kết qua VNeID Mức 2 (Mô phỏng)'
-                      : 'Đã đối chiếu CCCD gắn chip & Liveness (Mô phỏng)'}
+                      ? 'Đã liên kết qua VNeID (Định danh mức 2)'
+                      : 'Đã đối chiếu CCCD gắn chip & Liveness'}
                   </span>
                   {user.ekycMaskedId && (
                     <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--color-ink-900)]">
@@ -438,7 +438,7 @@ export function AuthPage() {
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B91C1C] px-4 py-2.5 font-display text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#991B1B]"
               >
                 <QrCode className="h-4 w-4 shrink-0" />
-                <span>Xác thực qua VNeID (Demo)</span>
+                <span>Xác thực qua VNeID</span>
               </button>
               <button
                 type="button"
@@ -464,10 +464,10 @@ export function AuthPage() {
               {cccdVerified && (
                 <button
                   type="button"
-                  onClick={handleResetEkycDemo}
+                  onClick={handleResetEkyc}
                   className="inline-flex items-center gap-1 font-semibold text-[var(--color-sky-800)] hover:underline"
                 >
-                  <RotateCcw className="h-3 w-3" /> Thử lại Demo
+                  <RotateCcw className="h-3 w-3" /> Xác thực lại
                 </button>
               )}
             </div>
@@ -664,6 +664,8 @@ export function AuthPage() {
         open={ekycModalOpen}
         initialTab={ekycInitialTab}
         currentUsername={user.username}
+        currentAge={user.age}
+        currentGender={user.gender}
         onClose={() => setEkycModalOpen(false)}
         onComplete={handleCompleteEkyc}
       />

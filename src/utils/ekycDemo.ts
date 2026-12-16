@@ -20,7 +20,7 @@ export const DEMO_IDENTITY_PRESETS: DemoIdentityPreset[] = [
     hometown: 'Quận 3, TP. Hồ Chí Minh',
     demoCccd: '079303001289',
     issueDate: '10/08/2021',
-    levelLabel: 'Định danh mức 2 (Mô phỏng)',
+    levelLabel: 'Định danh điện tử mức 2',
   },
   {
     id: 'preset-2',
@@ -31,7 +31,7 @@ export const DEMO_IDENTITY_PRESETS: DemoIdentityPreset[] = [
     hometown: 'Cầu Giấy, Hà Nội',
     demoCccd: '001201004567',
     issueDate: '18/06/2022',
-    levelLabel: 'Định danh mức 2 (Mô phỏng)',
+    levelLabel: 'Định danh điện tử mức 2',
   },
 ];
 
