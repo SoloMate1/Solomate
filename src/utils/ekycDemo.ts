@@ -1,54 +1,23 @@
-export interface DemoIdentityPreset {
-  id: string;
-  fullName: string;
-  age: number;
-  gender: 'Nam' | 'Nữ';
-  birthDate: string;
-  hometown: string;
-  demoCccd: string;
-  issueDate: string;
-  levelLabel: string;
-}
-
-export const DEMO_IDENTITY_PRESETS: DemoIdentityPreset[] = [
-  {
-    id: 'preset-1',
-    fullName: 'Nguyễn Minh Thư',
-    age: 23,
-    gender: 'Nữ',
-    birthDate: '14/05/2003',
-    hometown: 'Quận 3, TP. Hồ Chí Minh',
-    demoCccd: '079303001289',
-    issueDate: '10/08/2021',
-    levelLabel: 'Định danh điện tử mức 2',
-  },
-  {
-    id: 'preset-2',
-    fullName: 'Trần Quốc Bảo',
-    age: 25,
-    gender: 'Nam',
-    birthDate: '22/09/2001',
-    hometown: 'Cầu Giấy, Hà Nội',
-    demoCccd: '001201004567',
-    issueDate: '18/06/2022',
-    levelLabel: 'Định danh điện tử mức 2',
-  },
-];
-
-/** Mask a 9–12 digit ID number so only first 4 and last 4 characters stay visible. */
+/** Mask an ID string while preserving the user's entered characters (never fabricating fake digits). */
 export function maskCccdNumber(raw: string): string {
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length < 8) return '0793••••1289';
-  return `${digits.slice(0, 4)}••••${digits.slice(-4)}`;
+  const cleaned = raw.trim();
+  if (!cleaned) return '';
+  const compact = cleaned.replace(/\s+/g, '');
+  if (compact.length >= 8) {
+    return `${compact.slice(0, 4)}••••${compact.slice(-4)}`;
+  }
+  if (compact.length >= 4) {
+    return `${compact.slice(0, 2)}••${compact.slice(-1)}`;
+  }
+  return compact;
 }
 
-/** Validate a simulated CCCD input (9 or 12 digits). */
+/** Accept any non-empty simulated CCCD/ID input, or allow flexible custom entry. */
 export function isValidDemoCccd(raw: string): boolean {
-  const digits = raw.replace(/\D/g, '');
-  return digits.length === 9 || digits.length === 12;
+  return raw.trim().length > 0;
 }
 
-/** Generate a deterministic 9x9 matrix for a mock VNeID QR code preview. */
+/** Generate a deterministic 9x9 matrix for a VNeID QR code preview. */
 export function buildMockQrMatrix(seedText: string): boolean[][] {
   const size = 9;
   let hash = 2166136261;

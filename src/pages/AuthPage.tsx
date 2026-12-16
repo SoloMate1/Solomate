@@ -43,9 +43,9 @@ export function AuthPage() {
     useAppState();
 
   const [mode, setMode] = useState<'register' | 'login' | 'forgot'>('register');
-  const [username, setUsername] = useState(user.username);
-  const [phone, setPhone] = useState(user.phone);
-  const [email, setEmail] = useState(user.email);
+  const [username, setUsername] = useState(user.isLoggedIn ? user.username : '');
+  const [phone, setPhone] = useState(user.isLoggedIn ? user.phone : '');
+  const [email, setEmail] = useState(user.isLoggedIn ? user.email : '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [agreeTerms, setAgreeTerms] = useState(true);
@@ -70,11 +70,11 @@ export function AuthPage() {
   };
 
   const handleVerifyOtp = () => {
-    if (otpCode.trim().length >= 4) {
+    if (otpCode.trim().length > 0) {
       updateProfile({ phoneOtpVerified: true });
       setMessage('Xác thực số điện thoại thành công!');
     } else {
-      setMessage('Vui lòng nhập đầy đủ mã OTP đã nhận.');
+      setMessage('Vui lòng nhập mã OTP.');
     }
   };
 
@@ -89,13 +89,15 @@ export function AuthPage() {
       cccdVerified: true,
       phoneOtpVerified: true,
       ekycMethod: payload.method,
-      ekycMaskedId: payload.maskedId,
+      ekycMaskedId: payload.maskedId || undefined,
       ekycVerifiedAt: payload.verifiedAt,
       ...(payload.syncProfile
         ? {
             username: payload.syncProfile.username,
-            age: payload.syncProfile.age,
-            gender: payload.syncProfile.gender,
+            ...(payload.syncProfile.age ? { age: payload.syncProfile.age } : {}),
+            ...(payload.syncProfile.gender
+              ? { gender: payload.syncProfile.gender }
+              : {}),
           }
         : {}),
     });
@@ -142,7 +144,7 @@ export function AuthPage() {
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     loginOrRegister({
-      username: username || 'Minh Thư',
+      username: username || phone || 'Thành viên SoloMate',
       phone,
       email,
       phoneOtpVerified: true,
@@ -663,9 +665,6 @@ export function AuthPage() {
       <EkycVerificationModal
         open={ekycModalOpen}
         initialTab={ekycInitialTab}
-        currentUsername={user.username}
-        currentAge={user.age}
-        currentGender={user.gender}
         onClose={() => setEkycModalOpen(false)}
         onComplete={handleCompleteEkyc}
       />

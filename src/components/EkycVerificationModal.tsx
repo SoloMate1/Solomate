@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   CreditCard,
   FileCheck2,
-  Fingerprint,
   Loader2,
   Lock,
   Nfc,
@@ -17,11 +16,8 @@ import {
 } from 'lucide-react';
 import type { EkycMethod } from '../types';
 import {
-  DEMO_IDENTITY_PRESETS,
-  type DemoIdentityPreset,
   buildMockQrMatrix,
   formatVerificationTime,
-  isValidDemoCccd,
   maskCccdNumber,
 } from '../utils/ekycDemo';
 
@@ -31,17 +27,14 @@ export interface EkycCompletionPayload {
   verifiedAt: string;
   syncProfile?: {
     username: string;
-    age: number;
-    gender: 'Nam' | 'Nữ';
+    age?: number;
+    gender?: 'Nam' | 'Nữ';
   };
 }
 
 interface EkycVerificationModalProps {
   open: boolean;
   initialTab?: EkycMethod;
-  currentUsername: string;
-  currentAge: number;
-  currentGender: 'Nam' | 'Nữ';
   onClose: () => void;
   onComplete: (payload: EkycCompletionPayload) => void;
 }
@@ -52,26 +45,27 @@ type CccdStep = 'document' | 'biometric' | 'done';
 export function EkycVerificationModal({
   open,
   initialTab = 'vneid-demo',
-  currentUsername,
-  currentAge,
-  currentGender,
   onClose,
   onComplete,
 }: EkycVerificationModalProps) {
   const [activeTab, setActiveTab] = useState<EkycMethod>(initialTab);
   const [syncProfileInfo, setSyncProfileInfo] = useState(false);
 
-  // VNeID flow state
+  // VNeID state (strictly empty by default — never auto-filled)
   const [vneidStage, setVneidStage] = useState<VneidStage>('idle');
   const [vneidSecondsLeft, setVneidSecondsLeft] = useState(120);
   const [qrNonce, setQrNonce] = useState(1);
+  const [vneidFullName, setVneidFullName] = useState('');
+  const [vneidIdInput, setVneidIdInput] = useState('');
 
-  // CCCD eKYC flow state
+  // CCCD eKYC state (strictly empty by default — never auto-filled)
   const [cccdStep, setCccdStep] = useState<CccdStep>('document');
-  const [cccdInput, setCccdInput] = useState(DEMO_IDENTITY_PRESETS[0].demoCccd);
+  const [cccdInput, setCccdInput] = useState('');
+  const [cccdFullName, setCccdFullName] = useState('');
+  const [cccdAgeInput, setCccdAgeInput] = useState('');
+  const [cccdGender, setCccdGender] = useState<'' | 'Nam' | 'Nữ'>('');
   const [frontPreviewUrl, setFrontPreviewUrl] = useState<string | null>(null);
   const [backPreviewUrl, setBackPreviewUrl] = useState<string | null>(null);
-  const [useScannedCard, setUseScannedCard] = useState(true);
   const [biometricPhase, setBiometricPhase] = useState<
     'ready' | 'nfc' | 'liveness' | 'matched'
   >('ready');
@@ -80,19 +74,6 @@ export function EkycVerificationModal({
   );
 
   const timersRef = useRef<number[]>([]);
-
-  const identityProfile: DemoIdentityPreset = useMemo(() => {
-    const base =
-      currentGender === 'Nam'
-        ? DEMO_IDENTITY_PRESETS[1]
-        : DEMO_IDENTITY_PRESETS[0];
-    return {
-      ...base,
-      fullName: currentUsername.trim() || base.fullName,
-      age: currentAge || base.age,
-      gender: currentGender || base.gender,
-    };
-  }, [currentUsername, currentAge, currentGender]);
 
   const clearAllTimers = () => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -109,6 +90,7 @@ export function EkycVerificationModal({
     setVneidSecondsLeft(120);
     setCccdStep('document');
     setBiometricPhase('ready');
+    setSyncProfileInfo(false);
   }, [open, initialTab]);
 
   useEffect(() => {
@@ -147,8 +129,8 @@ export function EkycVerificationModal({
   }, [backPreviewUrl]);
 
   const qrMatrix = useMemo(
-    () => buildMockQrMatrix(`SM-VNEID-${identityProfile.fullName}-${qrNonce}`),
-    [identityProfile.fullName, qrNonce],
+    () => buildMockQrMatrix(`SM-VNEID-${vneidIdInput || 'SESSION'}-${qrNonce}`),
+    [vneidIdInput, qrNonce],
   );
 
   if (!open) return null;
@@ -181,7 +163,6 @@ export function EkycVerificationModal({
   ) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
-    setUseScannedCard(false);
     if (side === 'front') {
       if (frontPreviewUrl) URL.revokeObjectURL(frontPreviewUrl);
       setFrontPreviewUrl(url);
@@ -213,28 +194,30 @@ export function EkycVerificationModal({
   };
 
   const handleFinish = (method: EkycMethod) => {
-    const rawId =
-      method === 'vneid-demo'
-        ? identityProfile.demoCccd
-        : cccdInput || identityProfile.demoCccd;
+    const rawId = method === 'vneid-demo' ? vneidIdInput : cccdInput;
+    const enteredName =
+      method === 'vneid-demo' ? vneidFullName.trim() : cccdFullName.trim();
+    const parsedAge = Number(cccdAgeInput);
+
     onComplete({
       method,
       maskedId: maskCccdNumber(rawId),
       verifiedAt,
-      syncProfile: syncProfileInfo
-        ? {
-            username: identityProfile.fullName,
-            age: identityProfile.age,
-            gender: identityProfile.gender,
-          }
-        : undefined,
+      syncProfile:
+        syncProfileInfo && enteredName
+          ? {
+              username: enteredName,
+              ...(method === 'cccd-nfc-demo' && parsedAge > 0
+                ? { age: parsedAge }
+                : {}),
+              ...(method === 'cccd-nfc-demo' && cccdGender
+                ? { gender: cccdGender }
+                : {}),
+            }
+          : undefined,
     });
     onClose();
   };
-
-  const canProceedDocument =
-    isValidDemoCccd(cccdInput) &&
-    (useScannedCard || Boolean(frontPreviewUrl && backPreviewUrl));
 
   return (
     <div
@@ -329,7 +312,7 @@ export function EkycVerificationModal({
                           VNeID · Định danh điện tử
                         </p>
                         <p className="text-[11px] text-white/85">
-                          Quét mã QR bằng ứng dụng VNeID để xác nhận chia sẻ danh tính
+                          Quét mã QR hoặc nhập thông tin định danh từ ứng dụng VNeID
                         </p>
                       </div>
                     </div>
@@ -383,42 +366,37 @@ export function EkycVerificationModal({
                       </button>
                     </div>
 
-                    {/* Scopes & Action */}
+                    {/* User-entered VNeID info & Action */}
                     <div className="space-y-3 sm:col-span-7">
-                      <div className="rounded-xl bg-[var(--color-cream-50)] p-3.5 text-xs text-[var(--color-ink-700)]">
-                        <p className="font-bold text-[var(--color-ink-900)]">
-                          Thông tin xác thực được chia sẻ:
-                        </p>
-                        <ul className="mt-2 space-y-1.5">
-                          <li className="flex items-center gap-1.5">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-jade-700)]" />
-                            <span>
-                              Họ tên &amp; Độ tuổi:{' '}
-                              <strong>
-                                {identityProfile.fullName} ({identityProfile.age} tuổi)
-                              </strong>
-                            </span>
-                          </li>
-                          <li className="flex items-center gap-1.5">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-jade-700)]" />
-                            <span>
-                              Số CCCD (ẩn 1 phần):{' '}
-                              <strong className="font-mono">
-                                {maskCccdNumber(identityProfile.demoCccd)}
-                              </strong>
-                            </span>
-                          </li>
-                          <li className="flex items-center gap-1.5">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-jade-700)]" />
-                            <span>
-                              Trạng thái: <strong>{identityProfile.levelLabel}</strong>
-                            </span>
-                          </li>
-                        </ul>
+                      <div className="space-y-2.5">
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
+                            Số định danh / CCCD
+                          </label>
+                          <input
+                            type="text"
+                            value={vneidIdInput}
+                            onChange={(e) => setVneidIdInput(e.target.value)}
+                            placeholder="Nhập số định danh / CCCD bất kỳ"
+                            className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
+                            Họ và tên trên VNeID
+                          </label>
+                          <input
+                            type="text"
+                            value={vneidFullName}
+                            onChange={(e) => setVneidFullName(e.target.value)}
+                            placeholder="Nhập họ và tên"
+                            className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs"
+                          />
+                        </div>
                       </div>
 
                       <p className="text-[11px] leading-relaxed text-[var(--color-ink-500)]">
-                        SoloMate chỉ nhận xác nhận danh tính và độ tuổi hợp lệ; số CCCD cùng thông tin nhạy cảm luôn được ẩn khi hiển thị với thành viên khác.
+                        SoloMate chỉ nhận xác nhận danh tính hợp lệ; thông tin nhạy cảm luôn được ẩn khi hiển thị với thành viên khác.
                       </p>
 
                       <button
@@ -438,10 +416,9 @@ export function EkycVerificationModal({
               ) : (
                 <VerifiedReceiptCard
                   methodLabel="VNeID · Định danh mức 2"
-                  profile={identityProfile}
-                  maskedId={maskCccdNumber(identityProfile.demoCccd)}
+                  fullName={vneidFullName.trim()}
+                  maskedId={maskCccdNumber(vneidIdInput)}
                   verifiedAt={verifiedAt}
-                  currentUsername={currentUsername}
                   syncProfileInfo={syncProfileInfo}
                   onToggleSync={setSyncProfileInfo}
                   onReplay={() => setVneidStage('idle')}
@@ -481,143 +458,131 @@ export function EkycVerificationModal({
 
               {cccdStep === 'document' && (
                 <div className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
-                      Số Căn cước công dân (9 hoặc 12 chữ số)
-                    </label>
-                    <div className="flex flex-wrap gap-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
+                        Số Căn cước công dân
+                      </label>
                       <input
                         type="text"
                         value={cccdInput}
                         onChange={(e) => setCccdInput(e.target.value)}
-                        placeholder="Nhập 12 số CCCD"
-                        className="min-w-[200px] flex-1 rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 font-mono text-sm"
+                        placeholder="Nhập số CCCD bất kỳ"
+                        className="w-full rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 font-mono text-sm"
                       />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCccdInput(identityProfile.demoCccd);
-                          setUseScannedCard(true);
-                        }}
-                        className="rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)] px-3 py-2 text-xs font-bold text-[var(--color-jade-900)] hover:bg-[var(--color-jade-300)]/40"
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
+                        Họ và tên trên CCCD
+                      </label>
+                      <input
+                        type="text"
+                        value={cccdFullName}
+                        onChange={(e) => setCccdFullName(e.target.value)}
+                        placeholder="Nhập họ và tên"
+                        className="w-full rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
+                        Tuổi (tùy chọn)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={120}
+                        value={cccdAgeInput}
+                        onChange={(e) => setCccdAgeInput(e.target.value)}
+                        placeholder="Nhập tuổi"
+                        className="w-full rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[var(--color-ink-700)]">
+                        Giới tính (tùy chọn)
+                      </label>
+                      <select
+                        value={cccdGender}
+                        onChange={(e) =>
+                          setCccdGender(
+                            e.target.value as '' | 'Nam' | 'Nữ',
+                          )
+                        }
+                        className="w-full rounded-xl border border-[var(--border-subtle)] px-3.5 py-2 text-sm"
                       >
-                        Quét nhanh từ thiết bị
-                      </button>
+                        <option value="">Chọn giới tính</option>
+                        <option value="Nữ">Nữ</option>
+                        <option value="Nam">Nam</option>
+                      </select>
                     </div>
                   </div>
 
-                  {/* Front & Back Card */}
+                  {/* Front & Back Card Uploads (no pre-filled fake card) */}
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--color-cream-50)] p-3">
-                      <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--color-ink-900)]">
-                        <span>Mặt trước CCCD</span>
-                        <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--color-sky-700)] hover:underline">
-                          <Upload className="h-3 w-3" /> Chọn ảnh
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) =>
-                              handleFileChange('front', e.target.files?.[0])
-                            }
-                          />
-                        </label>
-                      </div>
-                      {frontPreviewUrl && !useScannedCard ? (
+                    <label className="flex h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] bg-[var(--color-cream-50)] p-3 text-center transition-colors hover:border-[var(--color-jade-500)]">
+                      {frontPreviewUrl ? (
                         <img
                           src={frontPreviewUrl}
                           alt="Ảnh mặt trước CCCD"
-                          className="h-32 w-full rounded-xl object-cover"
+                          className="h-full w-full rounded-xl object-cover"
                         />
                       ) : (
-                        <div className="flex h-32 flex-col justify-between rounded-xl border border-[#B3D4BB] bg-gradient-to-br from-[#EDF7F3] via-white to-[#E6F2FA] p-3 text-[10px] text-[var(--color-ink-900)]">
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-[#991B1B]">
-                              CĂN CƯỚC CÔNG DÂN
-                            </span>
-                            <span className="rounded bg-[var(--color-jade-700)] px-1.5 py-0.5 text-[9px] font-bold text-white">
-                              CHIP
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex h-12 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-sky-100)] text-[var(--color-sky-800)]">
-                              <ScanFace className="h-5 w-5" />
-                            </div>
-                            <div className="space-y-0.5">
-                              <p className="font-mono text-[11px] font-bold">
-                                {maskCccdNumber(
-                                  cccdInput || identityProfile.demoCccd,
-                                )}
-                              </p>
-                              <p className="font-bold">
-                                {identityProfile.fullName}
-                              </p>
-                              <p className="text-[var(--color-ink-500)]">
-                                {identityProfile.birthDate} ·{' '}
-                                {identityProfile.gender}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
+                        <>
+                          <Upload className="h-5 w-5 text-[var(--color-sky-700)]" />
+                          <span className="text-xs font-bold text-[var(--color-ink-900)]">
+                            Tải ảnh mặt trước CCCD
+                          </span>
+                          <span className="text-[11px] text-[var(--color-ink-500)]">
+                            Tùy chọn · Bấm để chọn ảnh
+                          </span>
+                        </>
                       )}
-                    </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileChange('front', e.target.files?.[0])
+                        }
+                      />
+                    </label>
 
-                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--color-cream-50)] p-3">
-                      <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--color-ink-900)]">
-                        <span>Mặt sau &amp; Chip NFC</span>
-                        <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--color-sky-700)] hover:underline">
-                          <Upload className="h-3 w-3" /> Chọn ảnh
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) =>
-                              handleFileChange('back', e.target.files?.[0])
-                            }
-                          />
-                        </label>
-                      </div>
-                      {backPreviewUrl && !useScannedCard ? (
+                    <label className="flex h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] bg-[var(--color-cream-50)] p-3 text-center transition-colors hover:border-[var(--color-jade-500)]">
+                      {backPreviewUrl ? (
                         <img
                           src={backPreviewUrl}
                           alt="Ảnh mặt sau CCCD"
-                          className="h-32 w-full rounded-xl object-cover"
+                          className="h-full w-full rounded-xl object-cover"
                         />
                       ) : (
-                        <div className="flex h-32 flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-gradient-to-br from-[#F8FAFB] to-[#EEF2F6] p-3 text-[10px] text-[var(--color-ink-700)]">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold">
-                              Ngày cấp: {identityProfile.issueDate}
-                            </span>
-                            <Nfc className="h-4 w-4 text-[var(--color-amber-600)]" />
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-12 items-center justify-center rounded-md border border-[var(--color-amber-600)]/40 bg-[var(--color-amber-100)] text-[var(--color-amber-600)]">
-                              <Fingerprint className="h-5 w-5" />
-                            </div>
-                            <div className="flex-1 space-y-1 font-mono text-[9px] text-[var(--color-ink-500)]">
-                              <p className="truncate">
-                                IDVNM{identityProfile.demoCccd.slice(0, 6)}
-                                &lt;&lt;VNM
-                              </p>
-                              <p className="truncate">
-                                SOLOMATE&lt;&lt;EKYC&lt;&lt;VERIFIED
-                              </p>
-                            </div>
-                          </div>
-                        </div>
+                        <>
+                          <Nfc className="h-5 w-5 text-[var(--color-amber-600)]" />
+                          <span className="text-xs font-bold text-[var(--color-ink-900)]">
+                            Tải ảnh mặt sau CCCD
+                          </span>
+                          <span className="text-[11px] text-[var(--color-ink-500)]">
+                            Tùy chọn · Bấm để chọn ảnh
+                          </span>
+                        </>
                       )}
-                    </div>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileChange('back', e.target.files?.[0])
+                        }
+                      />
+                    </label>
                   </div>
 
                   <button
                     type="button"
-                    disabled={!canProceedDocument}
                     onClick={() => {
                       setBiometricPhase('ready');
                       setCccdStep('biometric');
                     }}
-                    className="btn-primary w-full text-sm disabled:opacity-50"
+                    className="btn-primary w-full text-sm"
                   >
                     Tiếp tục sang bước quét NFC &amp; Khuôn mặt →
                   </button>
@@ -699,12 +664,11 @@ export function EkycVerificationModal({
               {cccdStep === 'done' && (
                 <VerifiedReceiptCard
                   methodLabel="CCCD gắn chip & Liveness"
-                  profile={identityProfile}
-                  maskedId={maskCccdNumber(
-                    cccdInput || identityProfile.demoCccd,
-                  )}
+                  fullName={cccdFullName.trim()}
+                  age={cccdAgeInput ? Number(cccdAgeInput) : undefined}
+                  gender={cccdGender || undefined}
+                  maskedId={maskCccdNumber(cccdInput)}
                   verifiedAt={verifiedAt}
-                  currentUsername={currentUsername}
                   syncProfileInfo={syncProfileInfo}
                   onToggleSync={setSyncProfileInfo}
                   onReplay={() => {
@@ -724,20 +688,22 @@ export function EkycVerificationModal({
 
 function VerifiedReceiptCard({
   methodLabel,
-  profile,
+  fullName,
+  age,
+  gender,
   maskedId,
   verifiedAt,
-  currentUsername,
   syncProfileInfo,
   onToggleSync,
   onReplay,
   onConfirm,
 }: {
   methodLabel: string;
-  profile: DemoIdentityPreset;
+  fullName: string;
+  age?: number;
+  gender?: 'Nam' | 'Nữ';
   maskedId: string;
   verifiedAt: string;
-  currentUsername: string;
   syncProfileInfo: boolean;
   onToggleSync: (next: boolean) => void;
   onReplay: () => void;
@@ -765,41 +731,44 @@ function VerifiedReceiptCard({
 
       <div className="grid gap-2.5 rounded-xl bg-[var(--color-cream-50)] p-4 text-xs sm:grid-cols-2">
         <div>
-          <span className="text-[var(--color-ink-500)]">Họ tên đối chiếu:</span>
+          <span className="text-[var(--color-ink-500)]">Họ tên đã nhập:</span>
           <p className="font-bold text-[var(--color-ink-900)]">
-            {profile.fullName}
+            {fullName || 'Chưa cung cấp'}
           </p>
         </div>
         <div>
-          <span className="text-[var(--color-ink-500)]">Số CCCD đã che:</span>
+          <span className="text-[var(--color-ink-500)]">Số CCCD / Định danh:</span>
           <p className="font-mono font-bold text-[var(--color-ink-900)]">
-            {maskedId}
+            {maskedId || 'Chưa cung cấp'}
           </p>
         </div>
-        <div>
-          <span className="text-[var(--color-ink-500)]">Độ tuổi / Giới tính:</span>
-          <p className="font-bold text-[var(--color-ink-900)]">
-            {profile.age} tuổi · {profile.gender}
-          </p>
-        </div>
+        {(age || gender) && (
+          <div>
+            <span className="text-[var(--color-ink-500)]">Độ tuổi / Giới tính:</span>
+            <p className="font-bold text-[var(--color-ink-900)]">
+              {[age ? `${age} tuổi` : null, gender].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        )}
         <div>
           <span className="text-[var(--color-ink-500)]">Thời gian xác thực:</span>
           <p className="font-bold text-[var(--color-ink-900)]">{verifiedAt}</p>
         </div>
       </div>
 
-      <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2.5 text-xs text-[var(--color-ink-700)]">
-        <input
-          type="checkbox"
-          checked={syncProfileInfo}
-          onChange={(e) => onToggleSync(e.target.checked)}
-          className="h-4 w-4 accent-[var(--color-jade-700)]"
-        />
-        <span>
-          Đồng bộ thông tin từ giấy tờ ({profile.fullName}, {profile.age} tuổi)
-          vào hồ sơ SoloMate của {currentUsername}
-        </span>
-      </label>
+      {fullName && (
+        <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-white px-3.5 py-2.5 text-xs text-[var(--color-ink-700)]">
+          <input
+            type="checkbox"
+            checked={syncProfileInfo}
+            onChange={(e) => onToggleSync(e.target.checked)}
+            className="h-4 w-4 accent-[var(--color-jade-700)]"
+          />
+          <span>
+            Đồng bộ thông tin vừa nhập ({fullName}) vào hồ sơ SoloMate
+          </span>
+        </label>
+      )}
 
       <div className="flex flex-wrap justify-end gap-2.5">
         <button
