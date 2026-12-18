@@ -59,7 +59,15 @@ interface AppStateContextValue {
   removeScheduleSlot: (slotId: string) => void;
   activatePremium: (days: number, useCoins: number) => void;
   saveEmergencyContact: (contact: UserProfile['emergencyContact']) => void;
-  triggerSos: () => void;
+  triggerSos: (options?: {
+    gpsLabel?: string;
+    accuracyMeters?: number;
+    rescueFacility?: {
+      name: string;
+      distance: string;
+      phone: string;
+    };
+  }) => void;
   sendSafeArrival: () => void;
   addReview: (
     review: Omit<
@@ -524,7 +532,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         bookingCode: `SM-SOS${Math.floor(100 + Math.random() * 900)}`,
         category: 'Chuyến đi ghép',
         title: `Gói Bảo hiểm SOS Premium (${days} ngày)`,
-        subtitle: 'Mở khóa nút SOS, Bản đồ an toàn & Xác nhận an toàn người thân',
+        subtitle:
+          'Đội hỗ trợ chuyên sâu SoloMate 24/7, kết nối cứu hộ gần nhất & định vị GPS SOS',
         partnerName: 'SoloMate Protection',
         dateLabel: `Hiệu lực ${days} ngày`,
         totalPrice: finalTotal,
@@ -540,14 +549,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => ({ ...prev, emergencyContact: contact }));
   };
 
-  const triggerSos = () => {
+  const triggerSos: AppStateContextValue['triggerSos'] = (options) => {
     const now = new Date().toLocaleTimeString('vi-VN', {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     });
+    const gpsSummary = options?.gpsLabel
+      ? `tọa độ GPS thiết bị (${options.gpsLabel}${
+          options.accuracyMeters ? `, sai số ±${options.accuracyMeters}m` : ''
+        })`
+      : 'vị trí GPS hiện tại của thiết bị';
+    const rescueSummary = options?.rescueFacility
+      ? ` Đồng thời chủ động kết nối tới cơ sở cứu hộ gần nhất: ${options.rescueFacility.name} (cách ${options.rescueFacility.distance} · ${options.rescueFacility.phone}).`
+      : ' Đồng thời chủ động rà soát và kết nối cơ sở cứu hộ gần nhất quanh vị trí phát tín hiệu.';
+
     setSosLogs((prev) => [
-      `[${now}] Tín hiệu SOS đã được gửi kèm vị trí hiện tại tới ${user.emergencyContact.name} (${user.emergencyContact.phone}) và đội hỗ trợ SoloMate 24/7.`,
+      `[${now}] Đã gửi tín hiệu SOS kèm ${gpsSummary}. Đội ngũ hỗ trợ chuyên sâu SoloMate 24/7 đang chủ động liên hệ ${user.emergencyContact.name} (${user.emergencyContact.relation} · ${user.emergencyContact.phone}).${rescueSummary}`,
       ...prev,
     ]);
   };

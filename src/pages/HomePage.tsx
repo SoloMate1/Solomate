@@ -78,7 +78,7 @@ const USPS = [
   {
     icon: ShieldCheck,
     title: 'Thêm lớp an tâm cho mỗi chuyến đi',
-    desc: 'Kiểm tra hồ sơ đã xác thực, dùng nút SOS và gửi thông báo “Tôi đã đến nơi” cho người thân với gói Premium.',
+    desc: 'Hồ sơ đã xác thực, đội hỗ trợ SoloMate 24/7 chủ động liên hệ người thân, kết nối cứu hộ gần nhất kèm GPS thiết bị khi bấm SOS.',
   },
   {
     icon: Clock,
@@ -363,7 +363,7 @@ export function HomePage() {
                   Gói bảo vệ SOS Premium 50.000đ/ngày
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-ink-700)]">
-                  Mở khóa nút SOS một chạm, bản đồ điểm an toàn gần nhất và xác nhận “Tôi đã đến nơi”.
+                  Đội hỗ trợ SoloMate 24/7 chủ động liên hệ người thân, kết nối cơ sở cứu hộ gần nhất kèm tọa độ GPS từ thiết bị khi bấm SOS.
                 </p>
               </div>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[var(--color-sos-600)] group-hover:underline">

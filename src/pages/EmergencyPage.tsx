@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShieldAlert,
   PhoneCall,
@@ -8,10 +8,23 @@ import {
   Coins,
   HeartHandshake,
   Navigation,
+  Headset,
+  Radio,
+  Crosshair,
+  RefreshCw,
+  Loader2,
+  Ambulance,
 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { SAFETY_PLACES } from '../data/reviews';
 import { formatVND } from '../utils/compatibility';
+import {
+  buildDeviceGpsReading,
+  formatGpsCoords,
+  pickNearestSafetyPlace,
+  type DeviceGpsReading,
+  type SosDispatchRecord,
+} from '../utils/sosDispatch';
 
 export function EmergencyPage() {
   const {
@@ -33,22 +46,126 @@ export function EmergencyPage() {
   const [contactPhone, setContactPhone] = useState(user.emergencyContact.phone);
   const [contactSaved, setContactSaved] = useState(false);
 
-  const [selectedPlace, setSelectedPlace] = useState(SAFETY_PLACES[0]);
+  const nearestPlace = useMemo(
+    () => pickNearestSafetyPlace(SAFETY_PLACES) ?? SAFETY_PLACES[0],
+    [],
+  );
+
+  const [selectedPlace, setSelectedPlace] = useState(nearestPlace);
   const [premiumNotice, setPremiumNotice] = useState<string | null>(null);
   const [requirePremiumAlert, setRequirePremiumAlert] = useState<
     'sos' | 'safe' | null
   >(null);
+
+  const [deviceGps, setDeviceGps] = useState<DeviceGpsReading>(() =>
+    buildDeviceGpsReading(),
+  );
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [activeDispatch, setActiveDispatch] =
+    useState<SosDispatchRecord | null>(null);
+
+  const dispatchTimerRef = useRef<number | null>(null);
+
+  const refreshDeviceGps = useCallback(
+    (onResolved?: (reading: DeviceGpsReading) => void) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        const fallback = buildDeviceGpsReading();
+        setDeviceGps(fallback);
+        onResolved?.(fallback);
+        return;
+      }
+
+      setLocatingGps(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const next = buildDeviceGpsReading({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy || 15,
+            source: 'gps',
+          });
+          setDeviceGps(next);
+          setLocatingGps(false);
+          onResolved?.(next);
+        },
+        () => {
+          const fallback = buildDeviceGpsReading();
+          setDeviceGps(fallback);
+          setLocatingGps(false);
+          onResolved?.(fallback);
+        },
+        { enableHighAccuracy: true, timeout: 4500, maximumAge: 30000 },
+      );
+    },
+    [],
+  );
+
+  useEffect(() => {
+    refreshDeviceGps();
+    return () => {
+      if (dispatchTimerRef.current) {
+        window.clearTimeout(dispatchTimerRef.current);
+      }
+    };
+  }, [refreshDeviceGps]);
 
   const baseCost = days * 50000;
   const maxDiscountCoins = Math.min(user.coins, Math.floor(baseCost / 1000));
   const discountVnd = useCoins ? maxDiscountCoins * 1000 : 0;
   const finalCost = Math.max(0, baseCost - discountVnd);
 
+  const dispatchSosWithGps = () => {
+    const gpsCoordsLabel = formatGpsCoords(deviceGps.lat, deviceGps.lng);
+    const rescueTarget = selectedPlace || nearestPlace;
+
+    triggerSos({
+      gpsLabel: gpsCoordsLabel,
+      accuracyMeters: deviceGps.accuracyMeters,
+      rescueFacility: {
+        name: rescueTarget.name,
+        distance: rescueTarget.distance,
+        phone: rescueTarget.phone,
+      },
+    });
+
+    if (dispatchTimerRef.current) {
+      window.clearTimeout(dispatchTimerRef.current);
+    }
+
+    const recordId = `sos-${Date.now()}`;
+    setActiveDispatch({
+      id: recordId,
+      timestamp: new Date().toLocaleTimeString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
+      gps: deviceGps,
+      contactName: contactName || user.emergencyContact.name,
+      contactRelation: contactRelation || user.emergencyContact.relation,
+      contactPhone: contactPhone || user.emergencyContact.phone,
+      rescuePlace: rescueTarget,
+      stage: 'dispatching',
+    });
+
+    dispatchTimerRef.current = window.setTimeout(() => {
+      setActiveDispatch((prev) =>
+        prev && prev.id === recordId ? { ...prev, stage: 'connected' } : prev,
+      );
+    }, 950);
+
+    refreshDeviceGps((freshGps) => {
+      setActiveDispatch((prev) =>
+        prev && prev.id === recordId ? { ...prev, gps: freshGps } : prev,
+      );
+    });
+  };
+
   const handleActivate = () => {
     activatePremium(days, useCoins ? maxDiscountCoins : 0);
     setRequirePremiumAlert(null);
     setPremiumNotice(
-      `Đã kích hoạt gói Bảo vệ SOS Premium (${days} ngày) thành công! Nút SOS khẩn cấp và Xác nhận an toàn đã mở khóa.`,
+      `Đã kích hoạt gói Bảo vệ SOS Premium (${days} ngày) thành công! Toàn bộ đặc quyền hỗ trợ chuyên sâu 24/7, định vị GPS SOS và kết nối cứu hộ gần nhất đã sẵn sàng.`,
     );
   };
 
@@ -58,7 +175,7 @@ export function EmergencyPage() {
       return;
     }
     setRequirePremiumAlert(null);
-    triggerSos();
+    dispatchSosWithGps();
   };
 
   const handleSafeArrivalClick = () => {
@@ -90,10 +207,10 @@ export function EmergencyPage() {
             Gói bảo vệ chuyến đi Premium
           </span>
           <h1 className="font-display mt-2 text-2xl font-extrabold text-[var(--color-ink-900)] sm:text-3xl">
-            Khẩn cấp (Premium) & Bản đồ an toàn
+            Khẩn cấp (Premium) &amp; Bản đồ an toàn
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-[var(--color-ink-700)]">
-            Mua bảo hiểm du lịch chỉ <strong>50.000đ/ngày</strong> (ví dụ chuyến 3 ngày = 150.000đ) để mở khóa Nút SOS một chạm, Bản đồ điểm hỗ trợ gần nhất và Xác nhận an toàn cho người thân.
+            Mua bảo hiểm du lịch chỉ <strong>50.000đ/ngày</strong> để mở khóa Nút SOS một chạm kèm định vị GPS thiết bị, đội hỗ trợ chuyên sâu SoloMate chủ động liên hệ người thân và kết nối cơ sở cứu hộ gần nhất.
           </p>
         </div>
 
@@ -120,6 +237,45 @@ export function EmergencyPage() {
           >
             <PhoneCall className="h-3 w-3" /> 115 (Cấp cứu)
           </a>
+        </div>
+      </div>
+
+      {/* Specialized Premium SOS Benefits */}
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-[var(--color-jade-300)] bg-white p-4 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-jade-900)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-jade-100)] text-[var(--color-jade-700)]">
+              <Headset className="h-4 w-4" />
+            </span>
+            <span>Hỗ trợ chuyên sâu &amp; gọi người thân</span>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-700)]">
+            Đội ngũ hỗ trợ SoloMate 24/7 tiếp nhận tín hiệu khẩn cấp và chủ động liên hệ trực tiếp với người liên hệ, gia đình của bạn.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--color-sky-300)] bg-white p-4 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-sky-800)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-sky-100)] text-[var(--color-sky-700)]">
+              <Ambulance className="h-4 w-4" />
+            </span>
+            <span>Chủ động kết nối cứu hộ gần nhất</span>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-700)]">
+            Chủ động rà soát và kết nối tới Công an, Bệnh viện, Trạm y tế hoặc Đội cứu hộ gần khu vực bạn đang di chuyển.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--color-sos-600)]/30 bg-white p-4 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-sos-700)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-sos-100)] text-[var(--color-sos-600)]">
+              <Crosshair className="h-4 w-4" />
+            </span>
+            <span>Cung cấp vị trí GPS từ thiết bị</span>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--color-ink-700)]">
+            Ngay khi nhấn nút SOS, hệ thống gửi kèm tọa độ GPS chính xác từ thiết bị đến đội hỗ trợ SoloMate và đơn vị cứu hộ.
+          </p>
         </div>
       </div>
 
@@ -210,6 +366,9 @@ export function EmergencyPage() {
                 2. Liên hệ người thân đáng tin nhất
               </h2>
             </div>
+            <p className="mt-1 text-xs text-[var(--color-ink-500)]">
+              Đội hỗ trợ SoloMate sẽ chủ động gọi và cập nhật vị trí cho người thân này khi bạn kích hoạt SOS.
+            </p>
 
             <div className="mt-4 space-y-3 text-sm">
               <input
@@ -252,13 +411,43 @@ export function EmergencyPage() {
           {/* 3. SOS & Safe Arrival Actions */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
             <h2 className="font-display text-base font-bold text-[var(--color-ink-900)]">
-              3. Nút SOS & Xác nhận an toàn
+              3. Nút SOS &amp; Xác nhận an toàn
             </h2>
             {!user.premiumActive && (
               <p className="mt-1 text-xs text-[var(--color-ink-500)]">
-                Kích hoạt gói bảo vệ chuyến đi Premium ở bước 1 để bật nút SOS khẩn cấp và xác nhận an toàn.
+                Kích hoạt gói bảo vệ chuyến đi Premium ở bước 1 để bật nút SOS kèm định vị GPS và điều phối hỗ trợ 24/7.
               </p>
             )}
+
+            {/* Device GPS Telemetry Strip */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-sky-300)]/60 bg-[var(--color-sky-100)]/55 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2 text-[var(--color-ink-900)]">
+                <Crosshair className="h-4 w-4 shrink-0 text-[var(--color-sky-700)]" />
+                <div>
+                  <p className="font-bold">
+                    GPS thiết bị:{' '}
+                    <span className="font-mono">
+                      {formatGpsCoords(deviceGps.lat, deviceGps.lng)}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-[var(--color-ink-500)]">
+                    Sai số ±{deviceGps.accuracyMeters}m · Cập nhật lúc{' '}
+                    {deviceGps.capturedAt}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => refreshDeviceGps()}
+                disabled={locatingGps}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[var(--color-sky-800)] shadow-xs hover:bg-[var(--color-sky-100)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${locatingGps ? 'animate-spin' : ''}`}
+                />
+                {locatingGps ? 'Đang định vị...' : 'Làm mới GPS'}
+              </button>
+            </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <button
@@ -298,22 +487,85 @@ export function EmergencyPage() {
                   onClick={() => {
                     handleActivate();
                     if (requirePremiumAlert === 'sos') {
-                      triggerSos();
+                      dispatchSosWithGps();
                     } else {
                       sendSafeArrival();
                     }
                   }}
                   className="btn-primary mt-2.5 px-4 py-2 text-xs"
                 >
-                  Kích hoạt gói Premium & Gửi ngay
+                  Kích hoạt gói Premium &amp; Gửi ngay
                 </button>
+              </div>
+            )}
+
+            {/* Live SOS Dispatch Panel */}
+            {activeDispatch && (
+              <div className="mt-4 space-y-2.5 rounded-2xl border border-[var(--color-sos-600)]/35 bg-[#FFF8F8] p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-display text-xs font-extrabold text-[var(--color-sos-700)]">
+                    {activeDispatch.stage === 'dispatching' ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Radio className="h-4 w-4 text-[var(--color-sos-600)]" />
+                    )}
+                    {activeDispatch.stage === 'dispatching'
+                      ? 'Đang điều phối tín hiệu SOS...'
+                      : 'Đội hỗ trợ SoloMate đã tiếp nhận & đang xử lý'}
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-[var(--color-ink-500)]">
+                    {activeDispatch.timestamp}
+                  </span>
+                </div>
+
+                <div className="space-y-2 rounded-xl bg-white p-3 text-[var(--color-ink-700)]">
+                  <div className="flex items-start gap-2">
+                    <Crosshair className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-sky-700)]" />
+                    <span>
+                      <strong>Vị trí GPS thiết bị:</strong>{' '}
+                      <span className="font-mono font-bold text-[var(--color-ink-900)]">
+                        {formatGpsCoords(
+                          activeDispatch.gps.lat,
+                          activeDispatch.gps.lng,
+                        )}
+                      </span>{' '}
+                      (±{activeDispatch.gps.accuracyMeters}m)
+                    </span>
+                  </div>
+
+                  <div className="flex items-start gap-2">
+                    <Headset className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-jade-700)]" />
+                    <span>
+                      <strong>Liên hệ người thân:</strong> Đội hỗ trợ SoloMate đang chủ động gọi tới{' '}
+                      <strong>{activeDispatch.contactName}</strong> (
+                      {activeDispatch.contactRelation} ·{' '}
+                      {activeDispatch.contactPhone}).
+                    </span>
+                  </div>
+
+                  <div className="flex items-start gap-2">
+                    <Ambulance className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-sos-600)]" />
+                    <span>
+                      <strong>Cơ sở cứu hộ gần nhất:</strong> Đang kết nối và chuyển tọa độ tới{' '}
+                      <strong>{activeDispatch.rescuePlace.name}</strong> (cách{' '}
+                      {activeDispatch.rescuePlace.distance} ·{' '}
+                      <a
+                        href={`tel:${activeDispatch.rescuePlace.phone}`}
+                        className="font-bold text-[var(--color-sos-700)] underline"
+                      >
+                        {activeDispatch.rescuePlace.phone}
+                      </a>
+                      ).
+                    </span>
+                  </div>
+                </div>
               </div>
             )}
 
             {sosLogs.length > 0 && (
               <div className="mt-4 space-y-2 rounded-xl bg-[var(--color-cream-100)] p-3.5 text-xs">
                 <p className="font-bold text-[var(--color-ink-900)]">
-                  Thông báo an toàn đã gửi:
+                  Nhật ký thông báo an toàn đã gửi:
                 </p>
                 {sosLogs.map((log, i) => (
                   <p key={i} className="leading-relaxed text-[var(--color-ink-700)]">
@@ -334,11 +586,12 @@ export function EmergencyPage() {
                   4. Bản đồ an toàn (Điểm hỗ trợ gần nhất)
                 </h2>
                 <p className="text-xs text-[var(--color-ink-500)]">
-                  Chỉ dẫn công an, bệnh viện và trạm y tế quanh khu vực hành trình của bạn.
+                  Chỉ dẫn công an, bệnh viện và trạm y tế quanh vị trí GPS thiết bị của bạn.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-jade-100)] px-3 py-1 text-xs font-semibold text-[var(--color-jade-900)]">
-                <Navigation className="h-3.5 w-3.5" /> Điểm hỗ trợ gần bạn
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-jade-100)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--color-jade-900)]">
+                <Navigation className="h-3.5 w-3.5" />
+                {formatGpsCoords(deviceGps.lat, deviceGps.lng)}
               </span>
             </div>
 
@@ -376,7 +629,7 @@ export function EmergencyPage() {
                     <UserCheck className="h-3.5 w-3.5" />
                   </span>
                   <span className="mt-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-ink-900)] shadow-xs">
-                    Vị trí của bạn
+                    Vị trí GPS thiết bị
                   </span>
                 </div>
               </div>
@@ -412,8 +665,28 @@ export function EmergencyPage() {
               })}
             </div>
 
+            {/* Selected Rescue Connection Bar */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-jade-300)] bg-[var(--color-jade-100)]/55 px-4 py-3 text-xs">
+              <div>
+                <p className="font-bold text-[var(--color-jade-900)]">
+                  Cơ sở cứu hộ ưu tiên kết nối: {selectedPlace.name}
+                </p>
+                <p className="text-[var(--color-ink-700)]">
+                  {selectedPlace.address} · Cách vị trí thiết bị{' '}
+                  <strong>{selectedPlace.distance}</strong>
+                </p>
+              </div>
+              <a
+                href={`tel:${selectedPlace.phone}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-sos-600)] px-3.5 py-2 font-display text-xs font-bold text-white hover:bg-[var(--color-sos-700)]"
+              >
+                <PhoneCall className="h-3.5 w-3.5" />
+                Gọi {selectedPlace.phone}
+              </a>
+            </div>
+
             {/* Selected Safety Place Info + List */}
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {SAFETY_PLACES.map((place) => (
                 <button
                   key={place.id}
